@@ -21,7 +21,7 @@ export default function Home() {
             <div className="mt-8 flex flex-wrap gap-4">
               {user ? (
                 <Link
-                  to={user.role === 'doctor' ? '/doctor/dashboard' : '/doctors'}
+                  to={user.role === 'doctor' ? '/doctor/dashboard' : user.role === 'patient' ? '/patient/dashboard' : '/doctors'}
                   className="bg-white text-medical-700 font-semibold py-3 px-8 rounded-lg hover:bg-medical-50 transition-all shadow-lg"
                 >
                   Go to Dashboard →

@@ -1,178 +1,186 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
+import PaymentChoice from '../components/PaymentChoice';
+import { useAuth } from '../context/AuthContext';
+import { getHospitalTodayDateStr } from '../utils/date';
+import { matchesReferral } from '../utils/clinicalDashboard';
 
 export default function BookAppointment() {
   const { doctorId } = useParams();
+  const [params] = useSearchParams();
+  const referralId = params.get('referral');
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [doctor, setDoctor] = useState(null);
+  const [family, setFamily] = useState([]);
+  const [familyMember, setFamilyMember] = useState('');
+  const [sandboxOnline, setSandboxOnline] = useState(false);
+  const [paymentMode, setPaymentMode] = useState('PAY_AT_HOSPITAL');
   const [date, setDate] = useState('');
-  const [slots, setSlots] = useState([]);
-  const [selectedSlot, setSelectedSlot] = useState('');
+  const [schedule, setSchedule] = useState(null);
+  const [selectedSlot, setSelectedSlot] = useState(null);
   const [symptoms, setSymptoms] = useState('');
-  const [slotsMessage, setSlotsMessage] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [slotsError, setSlotsError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [doctorError, setDoctorError] = useState('');
+  const [familyError, setFamilyError] = useState(false);
+  const [referral, setReferral] = useState(null);
+  const [referralError, setReferralError] = useState('');
 
   useEffect(() => {
-    api.get(`/doctors/${doctorId}`)
-      .then((res) => setDoctor(res.data.doctor))
-      .catch(() => setError('Doctor not found.'))
-      .finally(() => setLoading(false));
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    api.get('/doctors/' + doctorId, options)
+      .then(({ data }) => setDoctor(data.doctor))
+      .catch(() => { if (!controller.signal.aborted) setDoctorError('Could not load this doctor.'); });
+    api.get('/auth/family', options)
+      .then(({ data }) => setFamily(data.family_members))
+      .catch(() => { if (!controller.signal.aborted) setFamilyError(true); });
+    api.get('/payments/options', options)
+      .then(({ data }) => setSandboxOnline(data.sandbox_online))
+      .catch(() => { if (!controller.signal.aborted) setSandboxOnline(false); });
+    return () => controller.abort();
   }, [doctorId]);
 
-  const fetchSlots = async (selectedDate) => {
-    setDate(selectedDate);
-    setSelectedSlot('');
-    setSlotsMessage('');
-    setSlots([]);
+  useEffect(() => {
+    if (!referralId) return undefined;
+    const controller = new AbortController();
+    api.get('/referrals', { signal: controller.signal }).then(({ data }) => {
+      const item = data.referrals.find(entry => String(entry.id) === referralId && entry.status === 'OPEN');
+      if (item) setReferral(item);
+      else setReferralError('This referral is unavailable or already booked.');
+    }).catch(error => { if (!controller.signal.aborted) setReferralError(error.response?.data?.error || 'Could not load this referral.'); });
+    return () => controller.abort();
+  }, [referralId]);
 
-    if (!selectedDate) return;
+  useEffect(() => {
+    if (!date) return undefined;
+    const controller = new AbortController();
+    api.get('/doctors/' + doctorId + '/slots', { params: { date }, signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setSchedule(data); })
+      .catch(() => { if (!controller.signal.aborted) setSlotsError('Could not load time slots.'); });
+    return () => controller.abort();
+  }, [date, doctorId, retry]);
 
-    try {
-      const res = await api.get(`/doctors/${doctorId}/slots`, { params: { date: selectedDate } });
-      if (!res.data.available) {
-        setSlotsMessage(res.data.message);
-      } else {
-        setSlots(res.data.slots);
-      }
-    } catch (err) {
-      setSlotsMessage('Failed to load slots.');
-    }
-  };
-
-  const handleBook = async (e) => {
-    e.preventDefault();
+  function changeDate(value) {
+    setDate(value);
+    setSchedule(null);
+    setSelectedSlot(null);
+    setSlotsError('');
     setError('');
-    setSuccess('');
-    setBooking(true);
+  }
 
+  async function submit(event) {
+    event.preventDefault();
+    if (!selectedSlot || booking) return;
+    setError('');
+    setBooking(true);
+    const waitlist = !referralId && selectedSlot.waitlist_eligible && !selectedSlot.available;
     try {
-      const res = await api.post('/appointments', {
-        doctor_id: parseInt(doctorId),
+      const { data } = await api.post(referralId ? '/referrals/' + referralId + '/book' : waitlist ? '/waitlist' : '/appointments', {
+        doctor_id: Number(doctorId),
         appointment_date: date,
-        time_slot: selectedSlot,
-        symptoms
+        time_slot: selectedSlot.time,
+        family_member_id: familyMember ? Number(familyMember) : null,
+        symptoms,
+        ...(!waitlist && { payment_mode: !user.fee_exempt && doctor.consultation_fee > 0 ? paymentMode : 'FREE' })
       });
-      setSuccess(res.data.message);
-      setTimeout(() => navigate('/my-appointments'), 1500);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Booking failed.');
+      if (waitlist) {
+        navigate('/patient/dashboard?view=offers', {
+          state: { message: 'Joined the waitlist. Your current position is ' + data.queue_position + '.' }
+        });
+      } else if ((data.payment?.payment_mode || data.appointment?.payment_mode) === 'ONLINE') {
+        navigate('/patient/dashboard?view=payments', { state: { message: 'Appointment booked. Complete your test payment below.' } });
+      } else {
+        navigate('/my-appointments', { state: { message: 'Appointment booked.' } });
+      }
+    } catch (failure) {
+      setError(failure.response?.data?.error || 'Could not submit your request.');
+      if (failure.response?.status === 409) {
+        setSelectedSlot(null);
+        setSchedule(null);
+        setRetry(previous => previous + 1);
+      }
     } finally {
       setBooking(false);
     }
-  };
-
-  // Minimum selectable date = today
-  const today = new Date().toISOString().split('T')[0];
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
-      </div>
-    );
   }
 
-  if (!doctor) {
-    return <div className="text-center py-16 text-red-500">Doctor not found.</div>;
+  if (doctorError) return <p className="p-8 text-center text-red-700" role="alert">{doctorError}</p>;
+  if (referralError) return <p className="p-8 text-center text-red-700" role="alert">{referralError}{' '}
+    <Link className="underline" to="/patient/dashboard?view=referrals">Back to referrals</Link></p>;
+  if (!doctor || (referralId && !referral)) return <p className="p-8 text-center" role="status">Loading booking details…</p>;
+  if (referral && !matchesReferral(doctor, referral)) {
+    return <p className="p-8 text-center text-red-700" role="alert">This specialist does not match your referral.</p>;
   }
+  const channel = referral ? 'referral' : 'online';
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
-      {/* Doctor Info */}
-      <div className="card mb-8">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">{doctor.name}</h1>
-            <p className="text-medical-600 font-medium text-lg">{doctor.specialization}</p>
-            <p className="text-gray-500 mt-2">{doctor.bio}</p>
+    <div className="mx-auto max-w-3xl space-y-5 px-4 py-8">
+      <Link to={referral ? '/patient/dashboard?view=referrals' : '/doctors'} className="text-sm font-semibold text-medical-700 underline">{referral ? 'Back to referrals' : 'Back to doctors'}</Link>
+      <header className="card">
+        <h1 className="text-2xl font-bold text-gray-900">Book with {doctor.name}</h1>
+        <p className="mt-1 text-medical-700">{doctor.department_name || doctor.specialization}</p>
+        {doctor.hospital_name && <p className="mt-1 text-sm text-gray-600">{doctor.hospital_name}</p>}
+      </header>
+      <form onSubmit={submit} className="card space-y-5">
+        <fieldset disabled={booking} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {referral ? <p className="text-sm font-medium text-gray-700">Referral for {referral.family_member_name || 'myself'}</p> : <label className="block text-sm font-medium text-gray-700">
+              Booking for
+              <select className="input-field mt-1" value={familyMember} onChange={event => setFamilyMember(event.target.value)}>
+                <option value="">Myself</option>
+                {family.map(member => <option key={member.id} value={member.id}>{member.name} · {member.relationship}</option>)}
+              </select>
+              {familyError && <span className="mt-1 block text-red-700">Could not load family members.</span>}
+            </label>}
+            <label className="block text-sm font-medium text-gray-700">
+              Appointment date
+              <input className="input-field mt-1" type="date" min={getHospitalTodayDateStr()} value={date}
+                onChange={event => changeDate(event.target.value)} required />
+            </label>
           </div>
-          <span className="bg-medical-50 text-medical-700 text-lg font-semibold px-4 py-2 rounded-full whitespace-nowrap">
-            ₹{doctor.consultation_fee}
-          </span>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-500">
-          <span>📋 {doctor.experience_years} years experience</span>
-          <span>📅 {doctor.available_days}</span>
-          <span>🕐 {doctor.start_time} – {doctor.end_time}</span>
-        </div>
-      </div>
-
-      {/* Booking Form */}
-      <div className="card">
-        <h2 className="text-xl font-bold text-gray-900 mb-6">Book Your Appointment</h2>
-
-        {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>}
-        {success && <div className="bg-green-50 text-green-700 px-4 py-3 rounded-lg mb-4 text-sm">{success}</div>}
-
-        <form onSubmit={handleBook} className="space-y-6">
-          {/* Date Picker */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Select Date</label>
-            <input
-              type="date"
-              className="input-field"
-              min={today}
-              value={date}
-              onChange={(e) => fetchSlots(e.target.value)}
-              required
-            />
-          </div>
-
-          {/* Time Slots */}
-          {slotsMessage && (
-            <div className="bg-yellow-50 text-yellow-700 px-4 py-3 rounded-lg text-sm">{slotsMessage}</div>
-          )}
-
-          {slots.length > 0 && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-3">Available Time Slots</label>
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {slots.map((slot) => (
-                  <button
-                    key={slot.time}
-                    type="button"
-                    disabled={!slot.available}
-                    onClick={() => setSelectedSlot(slot.time)}
-                    className={`py-2 px-3 rounded-lg text-sm font-medium transition-all border ${
-                      !slot.available
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed border-gray-200 line-through'
-                        : selectedSlot === slot.time
-                        ? 'bg-medical-600 text-white border-medical-600 shadow-md'
-                        : 'bg-white text-gray-700 border-gray-300 hover:border-medical-500 hover:text-medical-600'
-                    }`}
-                  >
-                    {slot.time}
-                  </button>
-                ))}
+          {!referral && <Link to="/patient/dashboard?view=family" className="inline-block text-sm font-semibold text-medical-700 underline">Manage family members</Link>}
+          {date && !schedule && !slotsError && <p role="status">Loading time slots…</p>}
+          {slotsError && <p role="alert" className="text-sm text-red-700">{slotsError}{' '}
+            <button type="button" className="underline" onClick={() => { setSlotsError(''); setRetry(previous => previous + 1); }}>Retry</button>
+          </p>}
+          {schedule?.message && <p className="text-sm text-gray-600">{schedule.message}</p>}
+          {schedule?.slots?.length > 0 && (
+            <fieldset className="space-y-3">
+              <legend className="font-semibold text-gray-900">Time slots (IST)</legend>
+              {schedule.capacity?.remaining?.[channel] === 0 && <p className="text-sm text-amber-800">The {channel} booking quota is full for this date.</p>}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {schedule.slots.map(slot => {
+                  const canBook = slot.available && schedule.capacity?.remaining?.[channel] !== 0;
+                  const canJoinWaitlist = !referral && slot.waitlist_eligible;
+                  const slotStatus = canBook ? 'Available' : canJoinWaitlist ? 'Join waitlist' : 'Unavailable';
+                  return (
+                    <button type="button" key={slot.time} aria-pressed={selectedSlot?.time === slot.time}
+                      disabled={!canBook && !canJoinWaitlist}
+                      className={'rounded-lg border px-2 py-2 text-sm disabled:text-gray-400 ' + (selectedSlot?.time === slot.time ? 'border-medical-700 bg-medical-50 text-medical-800' : 'border-gray-300')}
+                      onClick={() => { setSelectedSlot(slot); setError(''); }}>
+                      <span className="block font-semibold">{slot.time}</span>{slotStatus}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            </fieldset>
           )}
-
-          {/* Symptoms */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Describe Your Symptoms</label>
-            <textarea
-              className="input-field"
-              rows="3"
-              placeholder="Briefly describe your symptoms or reason for visit..."
-              value={symptoms}
-              onChange={(e) => setSymptoms(e.target.value)}
-            ></textarea>
-          </div>
-
-          <button
-            type="submit"
-            className="btn-primary w-full"
-            disabled={!date || !selectedSlot || booking}
-          >
-            {booking ? 'Booking...' : `Confirm Booking — ₹${doctor.consultation_fee}`}
-          </button>
-        </form>
-      </div>
+          {!referral && <label className="block text-sm font-medium text-gray-700">
+            Reason for visit (optional)
+            <textarea className="input-field mt-1" rows="3" value={symptoms} onChange={event => setSymptoms(event.target.value)} />
+          </label>}
+          {selectedSlot?.available && <PaymentChoice fee={user.fee_exempt ? 0 : doctor.consultation_fee} sandboxOnline={sandboxOnline} value={paymentMode} onChange={setPaymentMode} />}
+        </fieldset>
+        {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        <button className="btn-primary w-full" disabled={!selectedSlot || booking}>
+          {booking ? 'Submitting…' : !referral && selectedSlot?.waitlist_eligible && !selectedSlot.available ? 'Join waitlist' : 'Confirm booking'}
+        </button>
+      </form>
     </div>
   );
 }

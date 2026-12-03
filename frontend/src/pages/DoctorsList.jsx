@@ -1,21 +1,49 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
+import { getHospitalTodayDateStr } from '../utils/date';
 
 export default function DoctorsList() {
+  const navigate = useNavigate();
+  const [hospitals, setHospitals] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [doctors, setDoctors] = useState([]);
+  const [hospitalId, setHospitalId] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [date, setDate] = useState(getHospitalTodayDateStr());
   const [search, setSearch] = useState('');
+  const [symptoms, setSymptoms] = useState('');
+  const [autoBooking, setAutoBooking] = useState(false);
+  const [autoMsg, setAutoMsg] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchDoctors();
+    api.get('/hospitals', { params: { active: 'true' } })
+      .then((res) => setHospitals(res.data.hospitals || []))
+      .catch(console.error);
+    fetchDepartments('');
+    fetchDoctors({});
   }, []);
 
-  const fetchDoctors = async (spec = '') => {
+  const fetchDepartments = async (hId) => {
+    try {
+      const res = await api.get('/departments', { params: hId ? { hospital_id: hId } : {} });
+      setDepartments(res.data.departments || []);
+    } catch (err) {
+      console.error('Error fetching departments:', err);
+    }
+  };
+
+  const fetchDoctors = async ({ hId = hospitalId, dId = departmentId, spec = search, targetDate = date } = {}) => {
     setLoading(true);
     try {
-      const res = await api.get('/doctors', { params: spec ? { specialization: spec } : {} });
-      setDoctors(res.data.doctors);
+      const params = {};
+      if (hId) params.hospital_id = hId;
+      if (dId) params.department_id = dId;
+      if (spec) params.specialization = spec;
+      if (targetDate) params.date = targetDate;
+      const res = await api.get('/doctors', { params });
+      setDoctors(res.data.doctors || []);
     } catch (err) {
       console.error('Error fetching doctors:', err);
     } finally {
@@ -23,81 +51,224 @@ export default function DoctorsList() {
     }
   };
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    fetchDoctors(search);
+  const handleHospitalChange = (val) => {
+    setHospitalId(val);
+    setDepartmentId('');
+    fetchDepartments(val);
+    fetchDoctors({ hId: val, dId: '', spec: search, targetDate: date });
   };
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
-      </div>
-    );
-  }
+  const handleDepartmentChange = (val) => {
+    setDepartmentId(val);
+    fetchDoctors({ hId: hospitalId, dId: val, spec: search, targetDate: date });
+  };
+
+  const handleNotSureDepartment = () => {
+    const genMed = departments.find((d) => d.is_general_medicine === 1 || d.code === 'GENMED');
+    if (genMed) {
+      setDepartmentId(String(genMed.id));
+      fetchDoctors({ hId: hospitalId, dId: String(genMed.id), spec: search, targetDate: date });
+      setAutoMsg('Routed to General Medicine for routine outpatient consultation.');
+    }
+  };
+
+  const handleAutoAllocate = async () => {
+    if (!hospitalId || !departmentId || !date) {
+      setAutoMsg('Please select a hospital, department, and date for automatic doctor allocation.');
+      return;
+    }
+    setAutoBooking(true);
+    setAutoMsg('');
+    try {
+      const res = await api.post('/appointments', {
+        hospital_id: Number(hospitalId),
+        department_id: Number(departmentId),
+        appointment_date: date,
+        auto_assign: true,
+        symptoms: symptoms || 'Routine OPD consultation'
+      });
+      setAutoMsg(`Booked with ${res.data.appointment.doctor_name} at ${res.data.appointment.time_slot}. Redirecting...`);
+      setTimeout(() => navigate('/my-appointments'), 1200);
+    } catch (err) {
+      setAutoMsg(err.response?.data?.error || 'Auto-allocation failed.');
+    } finally {
+      setAutoBooking(false);
+    }
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    setAutoMsg('');
+    fetchDoctors({ hId: hospitalId, dId: departmentId, spec: search.trim(), targetDate: date });
+  };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Find a Doctor</h1>
-          <p className="text-gray-500 mt-1">Browse our specialists and book your appointment</p>
+          <h1 className="text-2xl font-bold text-gray-900">Find a Government Hospital Doctor</h1>
+          <p className="text-gray-500 mt-1 text-sm">Select hospital, department, and date to check live capacity and book</p>
         </div>
 
-        {/* Search */}
-        <form onSubmit={handleSearch} className="flex gap-2">
+        <form onSubmit={handleSearch} className="flex gap-2 w-full sm:w-auto">
           <input
-            className="input-field w-64"
+            className="input-field w-full sm:w-56"
             placeholder="Search specialization..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearch(val);
+              if (val.trim() === '') {
+                fetchDoctors({ hId: hospitalId, dId: departmentId, spec: '', targetDate: date });
+              }
+            }}
           />
           <button type="submit" className="btn-primary">Search</button>
-          {search && (
-            <button type="button" onClick={() => { setSearch(''); fetchDoctors(); }} className="btn-secondary">
-              Clear
-            </button>
-          )}
         </form>
       </div>
 
-      {doctors.length === 0 ? (
+      {/* Hospital, Department & Date Filters */}
+      <div className="card space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Government Hospital</label>
+            <select
+              className="input-field"
+              value={hospitalId}
+              onChange={(e) => handleHospitalChange(e.target.value)}
+            >
+              <option value="">All Active Hospitals</option>
+              {hospitals.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name} ({h.type === 'MEDICAL_COLLEGE' ? 'Medical College' : 'District Hospital'})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Department</label>
+            <select
+              className="input-field"
+              value={departmentId}
+              onChange={(e) => handleDepartmentChange(e.target.value)}
+            >
+              <option value="">All Available Departments</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Appointment Date</label>
+            <input
+              type="date"
+              className="input-field"
+              min={getHospitalTodayDateStr()}
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                fetchDoctors({ hId: hospitalId, dId: departmentId, spec: search, targetDate: e.target.value });
+              }}
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={handleNotSureDepartment}
+              className="btn-secondary w-full text-sm"
+            >
+              Not Sure Which Department?
+            </button>
+          </div>
+        </div>
+
+        {/* Auto-allocate Doctor Bar */}
+        {hospitalId && departmentId && (
+          <div className="pt-3 border-t border-gray-100 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+            <input
+              className="input-field flex-1 text-sm"
+              placeholder="Optional symptoms / reason for visit..."
+              value={symptoms}
+              onChange={(e) => setSymptoms(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={handleAutoAllocate}
+              disabled={autoBooking}
+              className="btn-primary text-sm whitespace-nowrap"
+            >
+              {autoBooking ? 'Allocating...' : 'Auto-Assign Best Available Doctor'}
+            </button>
+          </div>
+        )}
+
+        {autoMsg && (
+          <div className="bg-medical-50 text-medical-800 px-4 py-2 rounded-lg text-sm">{autoMsg}</div>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center items-center min-h-[40vh]">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
+        </div>
+      ) : doctors.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <span className="text-6xl block mb-4">🔍</span>
-          <p className="text-lg">No doctors found. Try a different search term.</p>
+          <p className="text-lg">
+            {search.trim()
+              ? `No doctors found for specialization "${search.trim()}".`
+              : 'No doctors found for the selected hospital/department.'}
+          </p>
         </div>
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {doctors.map((doc) => (
-            <div key={doc.profile_id} className="card flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-900">{doc.name}</h3>
-                    <p className="text-medical-600 font-medium">{doc.specialization}</p>
+          {doctors.map((doc) => {
+            const cap = doc.capacity;
+            return (
+              <div key={doc.profile_id} className="card flex flex-col justify-between">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">{doc.name}</h3>
+                      <p className="text-medical-600 font-medium text-sm">{doc.department_name || doc.specialization}</p>
+                      {doc.hospital_name && (
+                        <p className="text-xs text-gray-500 mt-0.5">🏥 {doc.hospital_name}</p>
+                      )}
+                    </div>
+                    <span className="bg-medical-50 text-medical-700 text-sm font-semibold px-3 py-1 rounded-full whitespace-nowrap">
+                      {doc.consultation_fee > 0 ? `₹${doc.consultation_fee}` : 'Free OPD'}
+                    </span>
                   </div>
-                  <span className="bg-medical-50 text-medical-700 text-sm font-semibold px-3 py-1 rounded-full">
-                    ₹{doc.consultation_fee}
-                  </span>
+
+                  <p className="text-gray-500 text-sm mt-3 line-clamp-2">{doc.bio || 'No bio available.'}</p>
+
+                  <div className="mt-4 flex flex-wrap gap-3 text-xs text-gray-500">
+                    <span>📋 {doc.experience_years} yrs exp</span>
+                    <span>📅 {doc.available_days}</span>
+                    <span>🕐 {doc.start_time} – {doc.end_time} ({doc.consultation_duration_mins}m)</span>
+                  </div>
+
+                  {cap && (
+                    <div className="mt-3 p-2.5 bg-gray-50 rounded-lg text-xs text-gray-700 flex flex-wrap justify-between gap-2">
+                      <span>Daily Capacity: <strong>{cap.max_daily_capacity}</strong></span>
+                      <span>Online Left: <strong className="text-medical-700">{cap.remaining.online}</strong></span>
+                      <span>Total Left: <strong>{cap.remaining.total}</strong></span>
+                    </div>
+                  )}
                 </div>
 
-                <p className="text-gray-500 text-sm mt-3 line-clamp-2">{doc.bio || 'No bio available.'}</p>
-
-                <div className="mt-4 flex flex-wrap gap-3 text-sm text-gray-500">
-                  <span>📋 {doc.experience_years} yrs exp</span>
-                  <span>📅 {doc.available_days}</span>
-                  <span>🕐 {doc.start_time} – {doc.end_time}</span>
-                </div>
+                <Link
+                  to={`/book/${doc.profile_id}`}
+                  className="btn-primary text-center mt-5 block"
+                >
+                  Book Appointment
+                </Link>
               </div>
-
-              <Link
-                to={`/book/${doc.profile_id}`}
-                className="btn-primary text-center mt-5 block"
-              >
-                Book Appointment
-              </Link>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

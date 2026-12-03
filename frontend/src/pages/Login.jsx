@@ -17,7 +17,8 @@ export default function Login() {
 
     try {
       const user = await login(email, password);
-      navigate(user.role === 'doctor' ? '/doctor/dashboard' : '/doctors');
+      if (user.role === 'doctor') navigate('/doctor/dashboard');
+      else navigate(user.role === 'patient' ? '/patient/dashboard' : '/doctors');
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed. Please try again.');
     } finally {
@@ -36,15 +37,17 @@ export default function Login() {
 
         <div className="card">
           {error && (
-            <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">
+            <div role="alert" className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+              <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
               <input
+                id="login-email"
+                autoComplete="username"
                 type="email"
                 className="input-field"
                 placeholder="you@example.com"
@@ -55,8 +58,10 @@ export default function Login() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+              <label htmlFor="login-password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
               <input
+                id="login-password"
+                autoComplete="current-password"
                 type="password"
                 className="input-field"
                 placeholder="••••••••"
@@ -78,8 +83,7 @@ export default function Login() {
             </Link>
           </p>
 
-          {/* Demo Credentials */}
-          <div className="mt-6 pt-5 border-t border-gray-100">
+          {import.meta.env.DEV && <div className="mt-6 pt-5 border-t border-gray-100">
             <p className="text-xs text-gray-400 text-center mb-3">Demo Credentials (password: password123)</p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -97,7 +101,7 @@ export default function Login() {
                 🩺 Doctor (Ananya)
               </button>
             </div>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

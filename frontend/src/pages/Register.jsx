@@ -1,21 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/axios';
 
 export default function Register() {
   const [form, setForm] = useState({
-    name: '', email: '', password: '', phone: '',
-    role: 'patient',
-    specialization: '', experience_years: '', consultation_fee: '', bio: ''
+    name: '', email: '', password: '', phone: '', otp_code: ''
   });
+  const [otpAvailable, setOtpAvailable] = useState(false);
+  const [otp, setOtp] = useState(null);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/auth/registration-options', { signal: controller.signal })
+      .then(({ data }) => setOtpAvailable(data.mobile_otp))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    if (name === 'phone') {
+      setOtp(null);
+      setForm(previous => ({ ...previous, phone: value, otp_code: '' }));
+    } else {
+      setForm(previous => ({ ...previous, [name]: value }));
+    }
   };
+
+  async function requestCode() {
+    setSending(true);
+    setError('');
+    setOtp(null);
+    setForm(previous => ({ ...previous, otp_code: '' }));
+    try {
+      const { data } = await api.post('/auth/otp/request', { phone: form.phone.trim(), purpose: 'registration' });
+      setOtp(data);
+    } catch (failure) {
+      setError(failure.response?.data?.error || 'Could not request a verification code.');
+    } finally {
+      setSending(false);
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -23,8 +54,8 @@ export default function Register() {
     setLoading(true);
 
     try {
-      const user = await register(form);
-      navigate(user.role === 'doctor' ? '/doctor/dashboard' : '/doctors');
+      await register({ ...form, phone: form.phone.trim(), role: 'patient', require_otp: Boolean(otp) });
+      navigate('/patient/dashboard');
     } catch (err) {
       setError(err.response?.data?.error || 'Registration failed.');
     } finally {
@@ -37,78 +68,51 @@ export default function Register() {
       <div className="max-w-lg w-full">
         <div className="text-center mb-8">
           <span className="text-5xl">🏥</span>
-          <h1 className="text-3xl font-bold text-gray-900 mt-4">Create Account</h1>
-          <p className="text-gray-500 mt-2">Join CareSync as a Patient or Doctor</p>
+          <h1 className="text-3xl font-bold text-gray-900 mt-4">Create Patient Account</h1>
+          <p className="text-gray-500 mt-2">Register as a patient on CareSync (staff and doctor accounts are provisioned by hospital administration)</p>
         </div>
 
         <div className="card">
           {error && (
-            <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>
+            <div role="alert" className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Role Selection */}
-            <div className="flex gap-4 mb-2">
-              <label className={`flex-1 text-center py-3 rounded-lg cursor-pointer border-2 transition-all font-medium ${
-                form.role === 'patient' ? 'border-medical-500 bg-medical-50 text-medical-700' : 'border-gray-200 hover:border-gray-300 text-gray-500'
-              }`}>
-                <input type="radio" name="role" value="patient" checked={form.role === 'patient'} onChange={handleChange} className="sr-only" />
-                👤 Patient
-              </label>
-              <label className={`flex-1 text-center py-3 rounded-lg cursor-pointer border-2 transition-all font-medium ${
-                form.role === 'doctor' ? 'border-medical-500 bg-medical-50 text-medical-700' : 'border-gray-200 hover:border-gray-300 text-gray-500'
-              }`}>
-                <input type="radio" name="role" value="doctor" checked={form.role === 'doctor'} onChange={handleChange} className="sr-only" />
-                🩺 Doctor
-              </label>
+            <div>
+              <label htmlFor="register-name" className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+              <input id="register-name" name="name" className="input-field" placeholder="John Doe" value={form.name} onChange={handleChange} required />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-              <input name="name" className="input-field" placeholder="John Doe" value={form.name} onChange={handleChange} required />
+              <label htmlFor="register-email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+              <input id="register-email" name="email" type="email" className="input-field" placeholder="you@example.com" value={form.email} onChange={handleChange} required />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-              <input name="email" type="email" className="input-field" placeholder="you@example.com" value={form.email} onChange={handleChange} required />
+              <label htmlFor="register-password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+              <input id="register-password" name="password" type="password" className="input-field" placeholder="Min 6 characters" value={form.password} onChange={handleChange} required minLength={6} />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-              <input name="password" type="password" className="input-field" placeholder="Min 6 characters" value={form.password} onChange={handleChange} required minLength={6} />
+              <label htmlFor="register-phone" className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+              <input id="register-phone" name="phone" type="tel" className="input-field" placeholder="9876543210" value={form.phone} onChange={handleChange} disabled={sending} />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-              <input name="phone" className="input-field" placeholder="9876543210" value={form.phone} onChange={handleChange} />
-            </div>
-
-            {/* Doctor-specific fields */}
-            {form.role === 'doctor' && (
-              <div className="space-y-4 pt-4 border-t border-gray-100">
-                <h3 className="font-semibold text-gray-700">Doctor Profile</h3>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Specialization</label>
-                  <input name="specialization" className="input-field" placeholder="e.g., Cardiologist" value={form.specialization} onChange={handleChange} required />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Experience (Years)</label>
-                    <input name="experience_years" type="number" className="input-field" placeholder="5" value={form.experience_years} onChange={handleChange} />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Fee (₹)</label>
-                    <input name="consultation_fee" type="number" className="input-field" placeholder="500" value={form.consultation_fee} onChange={handleChange} />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Bio</label>
-                  <textarea name="bio" className="input-field" rows="3" placeholder="Brief professional bio..." value={form.bio} onChange={handleChange}></textarea>
-                </div>
+            {otpAvailable && (
+              <div className="space-y-2">
+                <button type="button" className="btn-secondary text-sm" onClick={requestCode}
+                  disabled={sending || loading || !/^\d{10,15}$/.test(form.phone.trim())}>
+                  {sending ? 'Requesting code…' : otp ? 'Send a new code' : 'Verify phone with a code'}
+                </button>
+                {otp && <>
+                  <p className="text-sm text-gray-700" role="status">Code requested for {otp.masked_phone}.{otp.dev_otp && ' Test code: ' + otp.dev_otp}</p>
+                  <label className="block text-sm font-medium text-gray-700">Verification code
+                    <input name="otp_code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required className="input-field mt-1" value={form.otp_code} onChange={handleChange} />
+                  </label>
+                </>}
               </div>
             )}
-
-            <button type="submit" className="btn-primary w-full" disabled={loading}>
+            <button type="submit" className="btn-primary w-full" disabled={loading || sending}>
               {loading ? 'Creating Account...' : 'Create Account'}
             </button>
           </form>

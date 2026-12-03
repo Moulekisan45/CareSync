@@ -7,7 +7,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import DoctorsList from './pages/DoctorsList';
 import BookAppointment from './pages/BookAppointment';
-import MyAppointments from './pages/MyAppointments';
+import PatientDashboard from './pages/PatientDashboard';
 import DoctorDashboard from './pages/DoctorDashboard';
 import Prescriptions from './pages/Prescriptions';
 
@@ -17,15 +17,16 @@ export default function App() {
   if (loading) {
     return (
       <div className="flex justify-center items-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
+        <div role="status" aria-label="Loading CareSync" className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-gray-50">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-[60] focus:rounded focus:bg-white focus:p-3">Skip to main content</a>
       <Navbar />
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
@@ -39,8 +40,12 @@ export default function App() {
             <ProtectedRoute role="patient"><BookAppointment /></ProtectedRoute>
           } />
           <Route path="/my-appointments" element={
-            <ProtectedRoute role="patient"><MyAppointments /></ProtectedRoute>
+            <ProtectedRoute role="patient"><PatientDashboard /></ProtectedRoute>
           } />
+          <Route path="/patient/dashboard" element={
+            <ProtectedRoute role="patient"><PatientDashboard /></ProtectedRoute>
+          } />
+
 
           {/* Doctor Routes */}
           <Route path="/doctor/dashboard" element={
