@@ -5,6 +5,9 @@ node_modules/
 
 # Production build
 frontend/dist/
+playwright-report/
+test-results/
+coverage/
 
 # Database (auto-generated)
 *.db
@@ -12,6 +15,13 @@ frontend/dist/
 *.db-shm
 *.sqlite
 *.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-journal
+*.sqlite-journal
+*.sqlite3-journal
 backend/db/*.db
 backend/db/*.db-wal
 backend/db/*.db-shm
