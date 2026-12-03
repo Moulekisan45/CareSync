@@ -6,7 +6,7 @@ const buckets = new Map();
 
 function createRateLimiter({ windowMs = 60000, max = 30, keyPrefix = 'global', message } = {}) {
   return (req, res, next) => {
-    if (process.env.DISABLE_RATE_LIMIT === 'true') {
+    if (process.env.NODE_ENV === 'test' && process.env.DISABLE_RATE_LIMIT === 'true') {
       return next();
     }
 
@@ -18,9 +18,11 @@ function createRateLimiter({ windowMs = 60000, max = 30, keyPrefix = 'global', m
     timestamps = timestamps.filter((ts) => now - ts < windowMs);
 
     if (timestamps.length >= max) {
+      const retryAfter = Math.max(1, Math.ceil((timestamps[0] + windowMs - now) / 1000));
+      res.set('Retry-After', String(retryAfter));
       return res.status(429).json({
         error: message || 'Too many requests. Please try again later.',
-        retry_after_seconds: Math.ceil(windowMs / 1000)
+        retry_after_seconds: retryAfter
       });
     }
 

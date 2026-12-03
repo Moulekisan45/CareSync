@@ -13,6 +13,9 @@ function generatePatientUid(id, prefix = 'CS') {
 }
 
 async function requestMobileOtp({ phone, purpose = 'registration' }) {
+  const provider = getOtpProvider();
+  if (!provider) return { error: 'Mobile verification is unavailable.', statusCode: 503 };
+
   if (!phone || !/^\d{10,15}$/.test(String(phone).trim())) {
     return { error: 'Valid 10-15 digit phone number is required.', statusCode: 400 };
   }
@@ -29,7 +32,7 @@ async function requestMobileOtp({ phone, purpose = 'registration' }) {
     VALUES (?, ?, ?, ?, ?)
   `).run(cleanPhone, otpHash, purpose, expiresAt, nowIso());
 
-  const providerResult = await getOtpProvider().sendOtp(maskPhone(cleanPhone), code, purpose);
+  const providerResult = await provider.sendOtp(maskPhone(cleanPhone), code, purpose);
 
   return {
     verification_id: Number(res.lastInsertRowid),
@@ -77,6 +80,7 @@ async function registerUser({
   password,
   role = 'patient',
   hospitalId = null,
+  departmentId = null,
   allowPrivileged = false,
   phone = null,
   dateOfBirth = null,
@@ -90,7 +94,7 @@ async function registerUser({
   registeredByStaffId = null,
   doctorProfile = null
 }) {
-  if (!name || !email || !password) {
+  if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
     return { error: 'Name, email, and password are required.', statusCode: 400 };
   }
   if (password.length < 6) {
@@ -98,7 +102,7 @@ async function registerUser({
   }
 
   const db = getDB();
-  const existingEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+  const existingEmail = db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').get(email.trim());
   if (existingEmail) {
     return { error: 'An account with this email already exists.', statusCode: 409 };
   }
@@ -148,15 +152,16 @@ async function registerUser({
   const tx = db.transaction(() => {
     const res = db.prepare(`
       INSERT INTO users (
-        name, email, password_hash, role, hospital_id, phone, phone_verified, preferred_language,
+        name, email, password_hash, role, hospital_id, department_id, phone, phone_verified, preferred_language,
         date_of_birth, gender, deposit_status, fee_exempt, exemption_reason, registered_by_staff_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       name.trim(),
       email.trim().toLowerCase(),
       passwordHash,
       allowedRole,
       effectiveHospitalId,
+      departmentId ?? doctorProfile?.department_id ?? null,
       phone ? String(phone).trim() : null,
       phoneVerified,
       preferredLanguage === 'ta' ? 'ta' : 'en',
@@ -238,6 +243,7 @@ async function registerUser({
       role: allowedRole,
       hospital_id: effectiveHospitalId,
       patient_uid: patientUid,
+      department_id: departmentId ?? doctorProfile?.department_id ?? null,
       phone_verified: Boolean(phoneVerified),
       deposit_status: depositStatus,
       fee_exempt: Boolean(feeExempt)
@@ -246,7 +252,7 @@ async function registerUser({
 }
 
 function addFamilyMember({ primaryUserId, name, relationship, dateOfBirth = null, gender = null, phone = null }) {
-  if (!name || !relationship) {
+  if (typeof name !== 'string' || !name.trim() || typeof relationship !== 'string' || !relationship.trim()) {
     return { error: 'Dependent name and relationship are required.', statusCode: 400 };
   }
   const db = getDB();
