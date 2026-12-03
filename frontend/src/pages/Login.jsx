@@ -18,6 +18,7 @@ export default function Login() {
     try {
       const user = await login(email, password);
       if (user.role === 'doctor') navigate('/doctor/dashboard');
+      else if (user.role === 'staff') navigate('/staff/opd');
       else navigate(user.role === 'patient' ? '/patient/dashboard' : '/doctors');
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed. Please try again.');

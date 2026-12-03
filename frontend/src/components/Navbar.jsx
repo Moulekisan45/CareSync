@@ -46,6 +46,11 @@ export default function Navbar() {
                   </Link>
                 </>
               )}
+              {user.role === 'staff' && (
+                <Link to="/staff/opd" className="text-gray-600 hover:text-medical-600 font-medium transition-colors">
+                  Staff OPD
+                </Link>
+              )}
 
               {/* User Info & Logout */}
               <div className="flex items-center gap-3">

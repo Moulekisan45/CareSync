@@ -9,6 +9,7 @@ import DoctorsList from './pages/DoctorsList';
 import BookAppointment from './pages/BookAppointment';
 import PatientDashboard from './pages/PatientDashboard';
 import DoctorDashboard from './pages/DoctorDashboard';
+import StaffOpdDashboard from './pages/StaffOpdDashboard';
 import Prescriptions from './pages/Prescriptions';
 
 export default function App() {
@@ -46,6 +47,10 @@ export default function App() {
             <ProtectedRoute role="patient"><PatientDashboard /></ProtectedRoute>
           } />
 
+
+          <Route path="/staff/opd" element={
+            <ProtectedRoute role="staff"><StaffOpdDashboard /></ProtectedRoute>
+          } />
 
           {/* Doctor Routes */}
           <Route path="/doctor/dashboard" element={
