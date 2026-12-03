@@ -9,8 +9,10 @@ import DoctorsList from './pages/DoctorsList';
 import BookAppointment from './pages/BookAppointment';
 import PatientDashboard from './pages/PatientDashboard';
 import DoctorDashboard from './pages/DoctorDashboard';
-import StaffOpdDashboard from './pages/StaffOpdDashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import Prescriptions from './pages/Prescriptions';
+import StaffOpdDashboard from './pages/StaffOpdDashboard';
+import HospitalHub from './pages/HospitalHub';
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -47,7 +49,6 @@ export default function App() {
             <ProtectedRoute role="patient"><PatientDashboard /></ProtectedRoute>
           } />
 
-
           <Route path="/staff/opd" element={
             <ProtectedRoute role="staff"><StaffOpdDashboard /></ProtectedRoute>
           } />
@@ -56,10 +57,16 @@ export default function App() {
           <Route path="/doctor/dashboard" element={
             <ProtectedRoute role="doctor"><DoctorDashboard /></ProtectedRoute>
           } />
+          <Route path="/admin/dashboard" element={
+            <ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>
+          } />
 
           {/* Shared Routes */}
           <Route path="/prescriptions" element={
             <ProtectedRoute><Prescriptions /></ProtectedRoute>
+          } />
+          <Route path="/hub" element={
+            <ProtectedRoute><HospitalHub /></ProtectedRoute>
           } />
 
           {/* Fallback */}

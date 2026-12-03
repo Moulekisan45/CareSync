@@ -34,6 +34,9 @@ export default function Navbar() {
                   <Link to="/prescriptions" className="text-gray-600 hover:text-medical-600 font-medium transition-colors">
                     Prescriptions
                   </Link>
+                  <Link to="/hub" className="text-gray-600 hover:text-medical-600 font-medium transition-colors">
+                    Hospital Hub
+                  </Link>
                 </>
               )}
               {user.role === 'doctor' && (
@@ -44,11 +47,19 @@ export default function Navbar() {
                   <Link to="/prescriptions" className="text-gray-600 hover:text-medical-600 font-medium transition-colors">
                     Prescriptions
                   </Link>
+                  <Link to="/hub" className="text-gray-600 hover:text-medical-600 font-medium transition-colors">
+                    Hospital Hub
+                  </Link>
                 </>
               )}
               {user.role === 'staff' && (
                 <Link to="/staff/opd" className="text-gray-600 hover:text-medical-600 font-medium transition-colors">
                   Staff OPD
+                </Link>
+              )}
+              {user.role === 'admin' && (
+                <Link to="/admin/dashboard" className="text-gray-600 hover:text-medical-600 font-medium transition-colors">
+                  Administrator Dashboard
                 </Link>
               )}
 

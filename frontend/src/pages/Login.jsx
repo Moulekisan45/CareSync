@@ -19,7 +19,8 @@ export default function Login() {
       const user = await login(email, password);
       if (user.role === 'doctor') navigate('/doctor/dashboard');
       else if (user.role === 'staff') navigate('/staff/opd');
-      else navigate(user.role === 'patient' ? '/patient/dashboard' : '/doctors');
+      else if (user.role === 'admin') navigate('/admin/dashboard');
+      else navigate('/patient/dashboard');
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed. Please try again.');
     } finally {
@@ -100,6 +101,20 @@ export default function Login() {
                 className="text-xs bg-gray-50 hover:bg-gray-100 text-gray-600 py-2 px-3 rounded-lg transition-colors"
               >
                 🩺 Doctor (Ananya)
+              </button>
+              <button
+                type="button"
+                onClick={() => { setEmail('staff@hospital.gov.in'); setPassword('password123'); }}
+                className="text-xs bg-gray-50 hover:bg-gray-100 text-gray-600 py-2 px-3 rounded-lg transition-colors"
+              >
+                🏥 Hospital Staff
+              </button>
+              <button
+                type="button"
+                onClick={() => { setEmail('admin@hospital.gov.in'); setPassword('password123'); }}
+                className="text-xs bg-gray-50 hover:bg-gray-100 text-gray-600 py-2 px-3 rounded-lg transition-colors"
+              >
+                🏛️ Hospital Admin
               </button>
             </div>
           </div>}
