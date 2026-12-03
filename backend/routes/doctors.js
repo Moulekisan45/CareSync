@@ -156,7 +156,7 @@ router.delete('/:id/breaks/:breakId', authenticateToken, authorizeRole('admin', 
 });
 
 // POST /api/doctors/:id/recalculate-delays
-router.post('/:id/recalculate-delays', authenticateToken, authorizeRole('doctor', 'staff', 'admin'), (req, res) => {
+router.post('/:id/recalculate-delays', authenticateToken, authorizeRole('doctor', 'staff', 'admin'), (req, res, next) => {
   try {
     const { date, actual_finish_minute } = req.body;
     if (!isCalendarDate(date) || (actual_finish_minute != null &&
