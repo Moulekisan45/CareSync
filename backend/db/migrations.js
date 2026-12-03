@@ -1,4 +1,4 @@
-const { timeStringToMinutes } = require('../utils/time');
+const { timeStringToMinutes, getHospitalTodayDateStr } = require('../utils/time');
 
 function hasColumn(db, tableName, columnName) {
   const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
@@ -619,6 +619,88 @@ const migrations = [
           insHD.run(defaultHospId, d.id);
         }
       }
+    }
+  },
+  {
+    id: '006_hospital_scope_for_operational_records',
+    up(db) {
+      db.transaction(() => {
+        for (const table of ['opd_queue', 'doctor_leaves', 'waiting_list']) {
+          addColumnIfMissing(db, table, 'hospital_id INTEGER REFERENCES hospitals(id) ON DELETE SET NULL');
+          const hospital = table === 'opd_queue'
+            ? 'COALESCE((SELECT hospital_id FROM appointments WHERE id = opd_queue.appointment_id), dp.hospital_id)'
+            : 'dp.hospital_id';
+          db.exec(`
+            UPDATE ${table} SET hospital_id = (
+              SELECT ${hospital} FROM doctor_profiles dp WHERE dp.id = ${table}.doctor_id
+            ) WHERE hospital_id IS NULL;
+            CREATE INDEX IF NOT EXISTS idx_${table}_hospital ON ${table}(hospital_id);
+          `);
+        }
+      })();
+    }
+  },
+  {
+    id: '007_daily_opd_queue_pauses',
+    up(db) {
+      db.transaction(() => {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS opd_queue_pauses (
+            doctor_id INTEGER NOT NULL REFERENCES doctor_profiles(id) ON DELETE CASCADE,
+            hospital_id INTEGER REFERENCES hospitals(id),
+            queue_date TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            paused_at TEXT NOT NULL,
+            PRIMARY KEY (doctor_id, queue_date)
+          );
+        `);
+        db.prepare(`
+          INSERT OR IGNORE INTO opd_queue_pauses (doctor_id, hospital_id, queue_date, reason, paused_at)
+          SELECT id, hospital_id, ?, 'Existing queue pause', CURRENT_TIMESTAMP FROM doctor_profiles WHERE queue_paused = 1
+        `).run(getHospitalTodayDateStr());
+      })();
+    }
+  },
+  {
+    id: '008_clinical_administration',
+    up(db) {
+      db.transaction(() => {
+        addColumnIfMissing(db, 'users', 'is_active INTEGER NOT NULL DEFAULT 1');
+        addColumnIfMissing(db, 'users', 'department_id INTEGER REFERENCES departments(id)');
+        addColumnIfMissing(db, 'users', 'session_version INTEGER NOT NULL DEFAULT 0');
+        addColumnIfMissing(db, 'referrals', 'to_hospital_id INTEGER REFERENCES hospitals(id)');
+        db.exec(`
+          UPDATE users SET department_id = (SELECT department_id FROM doctor_profiles WHERE user_id = users.id)
+          WHERE role = 'doctor' AND department_id IS NULL;
+          CREATE TABLE IF NOT EXISTS doctor_leave_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_id INTEGER NOT NULL REFERENCES doctor_profiles(id),
+            hospital_id INTEGER REFERENCES hospitals(id),
+            leave_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            leave_type TEXT NOT NULL CHECK (leave_type IN ('PLANNED', 'UNEXPECTED')),
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+            leave_id INTEGER UNIQUE REFERENCES doctor_leaves(id),
+            reviewed_by INTEGER REFERENCES users(id),
+            review_notes TEXT,
+            reviewed_at TEXT,
+            created_at TEXT NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_leave_requests_scope ON doctor_leave_requests(hospital_id, status);
+          CREATE TABLE IF NOT EXISTS doctor_leave_impacts (
+            leave_id INTEGER NOT NULL REFERENCES doctor_leaves(id) ON DELETE CASCADE,
+            appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+            PRIMARY KEY (leave_id, appointment_id)
+          );
+          UPDATE opd_queue
+          SET status = 'COMPLETED',
+              completed_at = COALESCE(completed_at, (SELECT actual_end_at FROM appointments WHERE id = appointment_id))
+          WHERE status IN ('WAITING', 'IN_CONSULTATION') AND appointment_id IN (
+            SELECT id FROM appointments WHERE status = 'completed'
+          );
+        `);
+      })();
     }
   }
 ];

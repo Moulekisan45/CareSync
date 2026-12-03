@@ -1,12 +1,24 @@
 const bcrypt = require('bcryptjs');
+const { closeSync, openSync } = require('node:fs');
+const { getHospitalTodayDateStr, addDaysToDateStr, getDayAbbrev } = require('../utils/time');
 const { getDB, initializeDatabase } = require('./database');
 const { DEFAULT_SETTINGS } = require('../config/hospital');
 
 function seed() {
-  initializeDatabase();
+  const dbPath = process.env.CARESYNC_DB_PATH;
+  if (process.env.NODE_ENV === 'production' || !dbPath || dbPath === ':memory:') {
+    throw new Error('Synthetic seeding requires development mode and a new CARESYNC_DB_PATH file.');
+  }
+  try {
+    closeSync(openSync(dbPath, 'wx', 0o600));
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('Synthetic seeding requires a new database file. The existing file was preserved.');
+    throw error;
+  }
+  initializeDatabase(dbPath);
   const db = getDB();
 
-  // Clear existing data in foreign-key safe order
+  // Replace defaults inserted by migrations in the newly created synthetic database.
   db.exec(`
     DELETE FROM background_jobs;
     DELETE FROM notifications;
@@ -17,6 +29,7 @@ function seed() {
     DELETE FROM referrals;
     DELETE FROM reschedule_history;
     DELETE FROM reschedule_offers;
+    DELETE FROM doctor_leave_impacts;
     DELETE FROM opd_queue;
     DELETE FROM cancellation_requests;
     DELETE FROM waiting_list;
@@ -24,6 +37,8 @@ function seed() {
     DELETE FROM prescriptions;
     DELETE FROM appointments;
     DELETE FROM doctor_breaks;
+    DELETE FROM doctor_leave_requests;
+    DELETE FROM opd_queue_pauses;
     DELETE FROM doctor_leaves;
     DELETE FROM hospital_holidays;
     DELETE FROM family_members;
@@ -31,8 +46,8 @@ function seed() {
     DELETE FROM audit_logs;
     DELETE FROM doctor_profiles;
     DELETE FROM hospital_departments;
-    DELETE FROM departments;
     DELETE FROM users;
+    DELETE FROM departments;
     DELETE FROM hospitals;
     DELETE FROM hospital_settings;
   `);
@@ -154,6 +169,16 @@ function seed() {
   const insertBreak = db.prepare('INSERT INTO doctor_breaks (doctor_id, day_of_week, start_time, end_time, label) VALUES (?, ?, ?, ?, ?)');
   [doc1, doc2, doc4, doc5, doc6].forEach((dId) => insertBreak.run(dId, 'ALL', '13:00', '14:00', 'Lunch Break'));
 
+  const today = getHospitalTodayDateStr();
+  function nextClinicDate(days) {
+    let date = addDaysToDateStr(today, 1);
+    while (!days.includes(getDayAbbrev(date))) date = addDaysToDateStr(date, 1);
+    return date;
+  }
+  const nextCardiology = nextClinicDate(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+  const nextDermatology = nextClinicDate(['Mon', 'Tue', 'Wed', 'Fri']);
+  const historyDate = addDaysToDateStr(today, -1);
+
   // Sample appointments
   const insertAppt = db.prepare(`
     INSERT INTO appointments (
@@ -163,9 +188,9 @@ function seed() {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, ?, ?)
   `);
 
-  const a1 = insertAppt.run(p1, doc1, hGmc, dCardio, '2026-12-01', '10:00 AM', 30, 600, 630, 'confirmed', 'Routine BP checkup', '2026-12-01', '10:00 AM', '10:00 AM', 'PAY_AT_HOSPITAL', 'PENDING').lastInsertRowid;
-  const a2 = insertAppt.run(p2, doc2, hDgh, dDerm, '2026-12-01', '11:00 AM', 30, 660, 690, 'confirmed', 'Skin rash', '2026-12-01', '11:00 AM', '11:00 AM', 'FREE', 'NOT_REQUIRED').lastInsertRowid;
-  const a3 = insertAppt.run(p3, doc3, hDgh, dPeds, '2026-12-02', '9:30 AM', 30, 570, 600, 'completed', 'Paediatric fever', '2026-12-02', '9:30 AM', '9:30 AM', 'FREE', 'WAIVED').lastInsertRowid;
+  const a1 = insertAppt.run(p1, doc1, hGmc, dCardio, nextCardiology, '10:00 AM', 30, 600, 630, 'confirmed', 'Routine BP checkup', nextCardiology, '10:00 AM', '10:00 AM', 'PAY_AT_HOSPITAL', 'PENDING').lastInsertRowid;
+  const a2 = insertAppt.run(p2, doc2, hDgh, dDerm, nextDermatology, '11:00 AM', 30, 660, 690, 'confirmed', 'Skin rash', nextDermatology, '11:00 AM', '11:00 AM', 'FREE', 'NOT_REQUIRED').lastInsertRowid;
+  const a3 = insertAppt.run(p3, doc3, hDgh, dPeds, historyDate, '9:30 AM', 30, 570, 600, 'completed', 'Paediatric fever', historyDate, '9:30 AM', '9:30 AM', 'FREE', 'WAIVED').lastInsertRowid;
 
   db.prepare(`INSERT INTO prescriptions (appointment_id, diagnosis, medicines, notes) VALUES (?, ?, ?, ?)`)
     .run(a3, 'Viral Fever', 'Paracetamol 500mg', 'Adequate hydration and rest.');

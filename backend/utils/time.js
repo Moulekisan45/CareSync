@@ -113,10 +113,30 @@ function getHospitalTodayDateStr(tz = HOSPITAL_TIMEZONE) {
 /**
  * Returns day abbreviation ('Sun','Mon',...) for YYYY-MM-DD.
  */
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 function getDayAbbrev(dateStr) {
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const d = new Date(`${dateStr}T00:00:00+05:30`);
-  return dayNames[d.getDay()];
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  return dayNames[d.getUTCDay()];
+}
+
+/**
+ * Adds `days` calendar days to a YYYY-MM-DD string in HOSPITAL_TIMEZONE.
+ */
+function addDaysToDateStr(dateStr, days, tz = HOSPITAL_TIMEZONE) {
+  const baseNoon = new Date(`${dateStr}T12:00:00+05:30`);
+  const target = new Date(baseNoon.getTime() + days * 86400000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(target);
 }
 
 /**
@@ -136,6 +156,8 @@ module.exports = {
   hospitalLocalToUtcDate,
   formatInHospitalTimezone,
   getHospitalTodayDateStr,
+  addDaysToDateStr,
   getDayAbbrev,
+  isCalendarDate,
   intervalsOverlap
 };
