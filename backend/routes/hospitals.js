@@ -1,5 +1,5 @@
 const express = require('express');
-const { authenticateToken, authorizeRole } = require('../middleware/auth');
+const { authenticateToken, authorizeRole, hasHospitalAccess } = require('../middleware/auth');
 const {
   listHospitals,
   getHospitalById,
@@ -9,6 +9,9 @@ const {
   assignDepartmentToHospital
 } = require('../services/hospitalService');
 const { logAudit } = require('../services/auditService');
+const { getDB } = require('../db/database');
+const { HttpError } = require('../middleware/errors');
+const { assertNoUpcomingAppointments, assertHospitalScheduleSafe, validWorkingDays } = require('../services/scheduleProtection');
 
 const router = express.Router();
 
@@ -54,6 +57,10 @@ router.get('/:id/departments', (req, res) => {
 
 // POST /api/hospitals - Create hospital (Admin only)
 router.post('/', authenticateToken, authorizeRole('admin'), (req, res) => {
+  if (!hasHospitalAccess(req.user, null)) return res.status(403).json({ error: 'Access denied.' });
+  if (req.body.operating_days !== undefined && !validWorkingDays(req.body.operating_days)) {
+    return res.status(400).json({ error: 'Choose valid hospital operating days.' });
+  }
   try {
     const result = createHospital(req.body || {});
     if (result.error) return res.status(result.statusCode || 400).json({ error: result.error });
@@ -74,12 +81,19 @@ router.post('/', authenticateToken, authorizeRole('admin'), (req, res) => {
 
 // PATCH /api/hospitals/:id - Update hospital or toggle active status (Admin only)
 router.patch('/:id', authenticateToken, authorizeRole('admin'), (req, res) => {
+  if (!hasHospitalAccess(req.user, Number(req.params.id))) return res.status(403).json({ error: 'Access denied.' });
   try {
     const hospitalId = Number(req.params.id);
     if (req.user.hospital_id && req.user.hospital_id !== hospitalId) {
       return res.status(403).json({ error: 'Access denied. You can only manage your assigned hospital.' });
     }
-    const result = updateHospital(hospitalId, req.body || {});
+    const db = getDB();
+    const result = db.transaction(() => {
+      const previous = getHospitalById(hospitalId);
+      const updated = updateHospital(hospitalId, req.body || {});
+      if (!updated.error) assertHospitalScheduleSafe(db, previous, updated.hospital);
+      return updated;
+    })();
     if (result.error) return res.status(result.statusCode || 400).json({ error: result.error });
     logAudit({
       actorUserId: req.user.id,
@@ -90,6 +104,7 @@ router.patch('/:id', authenticateToken, authorizeRole('admin'), (req, res) => {
     });
     res.json(result);
   } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     console.error('Error updating hospital:', err);
     res.status(500).json({ error: 'Internal server error.' });
   }
@@ -106,7 +121,12 @@ router.post('/:id/departments', authenticateToken, authorizeRole('admin', 'staff
     if (!department_id) {
       return res.status(400).json({ error: 'department_id is required.' });
     }
-    const result = assignDepartmentToHospital(hospitalId, Number(department_id), Boolean(is_active));
+    if (typeof is_active !== 'boolean') return res.status(400).json({ error: 'Department status must be true or false.' });
+    const db = getDB();
+    const result = db.transaction(() => {
+      if (is_active === false) assertNoUpcomingAppointments(db, { hospital: hospitalId, department: Number(department_id) });
+      return assignDepartmentToHospital(hospitalId, Number(department_id), Boolean(is_active));
+    })();
     if (result.error) return res.status(result.statusCode || 400).json({ error: result.error });
     logAudit({
       actorUserId: req.user.id,
@@ -118,6 +138,7 @@ router.post('/:id/departments', authenticateToken, authorizeRole('admin', 'staff
     });
     res.status(201).json(result);
   } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     console.error('Error assigning hospital department:', err);
     res.status(500).json({ error: 'Internal server error.' });
   }

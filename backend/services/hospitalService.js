@@ -189,7 +189,17 @@ function assignDepartmentToHospital(hospitalId, departmentId, isActive = true) {
  * Computes available working minutes, daily capacity, configured quotas,
  * and remaining capacity for a doctor on a given YYYY-MM-DD date.
  */
-function calculateDoctorDailyCapacity(db, doctor, dateStr) {
+function getHospitalScheduleWindow(db, doctor, day) {
+  if (doctor.hospital_id == null) return { start: 0, end: 1440 };
+  const hospital = db.prepare('SELECT * FROM hospitals WHERE id = ?').get(doctor.hospital_id);
+  if (!hospital?.is_active || !hospital.operating_days.split(',').map(item => item.trim()).includes(day)) return null;
+  if (doctor.department_id && db.prepare(`
+    SELECT 1 FROM hospital_departments WHERE hospital_id = ? AND department_id = ? AND is_active = 0
+  `).get(hospital.id, doctor.department_id)) return null;
+  return { start: timeStringToMinutes(hospital.open_time), end: timeStringToMinutes(hospital.close_time) };
+}
+
+function calculateDoctorDailyCapacity(db, doctor, dateStr, bookingHospitalId = null) {
   const startMin = timeStringToMinutes(doctor.start_time);
   const endMin = timeStringToMinutes(doctor.end_time);
   const duration = Number(doctor.consultation_duration_mins) || getNumericSetting('default_consultation_duration_mins') || 30;
@@ -207,23 +217,8 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr) {
     };
   }
 
-  // Check hospital active status if linked
-  if (doctor.hospital_id) {
-    const hosp = db.prepare('SELECT is_active, operating_days FROM hospitals WHERE id = ?').get(doctor.hospital_id);
-    if (!hosp || !hosp.is_active) {
-      return {
-        available_working_minutes: 0,
-        consultation_duration_mins: duration,
-        buffer_mins: buffer,
-        max_daily_capacity: 0,
-        quotas: { configured: false, online: null, walkin: null, referral: null },
-        booked: { total: 0, online: 0, walkin: 0, referral: 0 },
-        remaining: { total: 0, online: 0, walkin: 0, referral: 0 }
-      };
-    }
-  }
-
   const dayAbbrev = getDayAbbrev(dateStr);
+  const window = getHospitalScheduleWindow(db, doctor, dayAbbrev);
   const availableDays = (doctor.available_days || '').split(',').map((d) => d.trim());
   const isWorkingDay = availableDays.includes(dayAbbrev);
 
@@ -241,7 +236,7 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr) {
     LIMIT 1
   `).get(doctor.id, dateStr, dateStr);
 
-  if (!isWorkingDay || holiday || leave) {
+  if (!isWorkingDay || !window || holiday || leave) {
     return {
       available_working_minutes: 0,
       consultation_duration_mins: duration,
@@ -259,24 +254,27 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr) {
   `).all(doctor.id, `%${dayAbbrev}%`);
 
   const clampedBreakIntervals = [];
+  const usableStart = Math.max(startMin, window.start);
+  const usableEnd = Math.min(endMin, window.end);
   for (const b of breaks) {
     const bStart = timeStringToMinutes(b.start_time);
     const bEnd = timeStringToMinutes(b.end_time);
     if (bStart !== null && bEnd !== null && bEnd > bStart) {
-      const cStart = Math.max(startMin, bStart);
-      const cEnd = Math.min(endMin, bEnd);
+      const cStart = Math.max(usableStart, bStart);
+      const cEnd = Math.min(usableEnd, bEnd);
       if (cEnd > cStart) clampedBreakIntervals.push([cStart, cEnd]);
     }
   }
 
   const mergedBreaks = mergeIntervals(clampedBreakIntervals);
   const breakMins = mergedBreaks.reduce((acc, [s, e]) => acc + (e - s), 0);
-  const availableWorkingMinutes = Math.max(0, (endMin - startMin) - breakMins);
+  const availableWorkingMinutes = Math.max(0, (usableEnd - usableStart) - breakMins);
 
   // Count actual schedulable slots avoiding breaks
   let slotCount = 0;
   for (let cur = startMin; cur + duration <= endMin; cur += duration + buffer) {
     const slotEnd = cur + duration;
+    if (cur < usableStart || slotEnd > usableEnd) continue;
     const onBreak = mergedBreaks.some(([bs, be]) => intervalsOverlap(cur, slotEnd, bs, be));
     if (!onBreak) slotCount++;
   }
@@ -299,8 +297,13 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr) {
     SELECT booking_type, COUNT(*) as cnt
     FROM appointments
     WHERE doctor_id = ? AND appointment_date = ? AND status NOT IN ('cancelled', 'rescheduled')
+      AND (? IS NULL OR hospital_id = ?)
     GROUP BY booking_type
-  `).all(doctor.id, dateStr);
+    UNION ALL
+    SELECT 'WALK_IN' AS booking_type, COUNT(*) AS cnt FROM opd_queue
+    WHERE doctor_id = ? AND queue_date = ? AND source = 'WALK_IN' AND appointment_id IS NULL
+      AND (? IS NULL OR hospital_id = ?)
+  `).all(doctor.id, dateStr, bookingHospitalId, bookingHospitalId, doctor.id, dateStr, bookingHospitalId, bookingHospitalId);
 
   const booked = { total: 0, online: 0, walkin: 0, referral: 0 };
   for (const row of countsRows) {
@@ -451,6 +454,7 @@ function autoAllocateDoctor(db, { hospitalId, departmentId, dateStr, timeSlot = 
     const endMin = timeStringToMinutes(doc.end_time);
     const duration = cap.consultation_duration_mins;
     const buffer = cap.buffer_mins;
+    const window = getHospitalScheduleWindow(db, doc, dayAbbrev);
 
     const breaks = db.prepare(`
       SELECT start_time, end_time FROM doctor_breaks
@@ -472,7 +476,7 @@ function autoAllocateDoctor(db, { hospitalId, departmentId, dateStr, timeSlot = 
       const reqStart = timeStringToMinutes(timeSlot);
       if (reqStart === null) continue;
       const reqEnd = reqStart + duration;
-      if (reqStart < startMin || reqEnd > endMin) continue;
+      if (reqStart < Math.max(startMin, window.start) || reqEnd > Math.min(endMin, window.end)) continue;
       const hitsBreak = breaks.some((b) => {
         const bs = timeStringToMinutes(b.start_time);
         const be = timeStringToMinutes(b.end_time);
@@ -485,6 +489,7 @@ function autoAllocateDoctor(db, { hospitalId, departmentId, dateStr, timeSlot = 
     } else {
       for (let cur = startMin; cur + duration <= endMin; cur += duration + buffer) {
         const slotEnd = cur + duration;
+        if (cur < window.start || slotEnd > window.end) continue;
         const label = minutesToTime12(cur);
         const hitsBreak = breaks.some((b) => {
           const bs = timeStringToMinutes(b.start_time);
@@ -541,6 +546,7 @@ module.exports = {
   listHospitalDepartments,
   assignDepartmentToHospital,
   calculateDoctorDailyCapacity,
+  getHospitalScheduleWindow,
   validateDoctorQuotas,
   autoAllocateDoctor
 };
