@@ -105,7 +105,7 @@ function upsertRecommendation({
   return { recommendation, updated: isUpdate };
 }
 
-function getRecommendationsForUser({ userId, role, appointmentId = null }) {
+function getRecommendationsForUser({ userId, role, hospitalId, appointmentId = null }) {
   const db = getDB();
   let query = `
     SELECT r.*, a.appointment_date, a.time_slot, u.name as doctor_name, d.name as referral_department_name
@@ -126,6 +126,9 @@ function getRecommendationsForUser({ userId, role, appointmentId = null }) {
     if (!profile) return [];
     query += ' AND r.doctor_id = ?';
     params.push(profile.id);
+  } else if (hospitalId != null) {
+    query += ' AND a.hospital_id = ?';
+    params.push(hospitalId);
   }
 
   if (appointmentId) {

@@ -75,6 +75,7 @@ router.get('/recommendations', authenticateToken, (req, res) => {
   const rows = getRecommendationsForUser({
     userId: req.user.id,
     role: req.user.role,
+    hospitalId: req.user.hospital_id,
     appointmentId: req.query.appointment_id ? Number(req.query.appointment_id) : null
   });
   res.json({ recommendations: rows });
@@ -82,11 +83,12 @@ router.get('/recommendations', authenticateToken, (req, res) => {
 
 // POST /api/referrals - Doctor issues specialist referral
 router.post('/referrals', authenticateToken, authorizeRole('doctor'), (req, res) => {
-  const { to_department_id, to_doctor_id, patient_id, source_appointment_id, notes, priority } = req.body;
+  const { to_department_id, to_doctor_id, to_hospital_id, patient_id, source_appointment_id, notes, priority } = req.body;
   const outcome = createReferral({
     doctorUserId: req.user.id,
     toDepartmentId: Number(to_department_id),
     toDoctorId: to_doctor_id ? Number(to_doctor_id) : null,
+    toHospitalId: to_hospital_id ? Number(to_hospital_id) : null,
     patientId: Number(patient_id),
     sourceAppointmentId: source_appointment_id ? Number(source_appointment_id) : null,
     notes,
@@ -102,28 +104,42 @@ router.get('/referrals', authenticateToken, (req, res) => {
   let referrals = [];
   if (req.user.role === 'patient') {
     referrals = db.prepare(`
-      SELECT r.*, d.name as to_department_name, fu.name as from_doctor_name
+      SELECT r.*, d.name as to_department_name, fu.name as from_doctor_name,
+             h.name AS to_hospital_name, tu.name AS to_doctor_name, fm.name AS family_member_name
       FROM referrals r
       JOIN departments d ON r.to_department_id = d.id
       JOIN doctor_profiles fp ON r.from_doctor_id = fp.id
       JOIN users fu ON fp.user_id = fu.id
+      LEFT JOIN hospitals h ON h.id = r.to_hospital_id
+      LEFT JOIN doctor_profiles tp ON tp.id = r.to_doctor_id
+      LEFT JOIN users tu ON tu.id = tp.user_id
+      LEFT JOIN appointments a ON a.id = r.source_appointment_id
+      LEFT JOIN family_members fm ON fm.id = a.family_member_id AND fm.primary_user_id = r.patient_id
       WHERE r.patient_id = ?
       ORDER BY r.created_at DESC
     `).all(req.user.id);
   } else if (req.user.role === 'doctor') {
-    const doc = db.prepare('SELECT id, department_id FROM doctor_profiles WHERE user_id = ?').get(req.user.id);
+    const doc = db.prepare('SELECT id, department_id, hospital_id FROM doctor_profiles WHERE user_id = ?').get(req.user.id);
     if (doc) {
       referrals = db.prepare(`
         SELECT r.*, d.name as to_department_name, pu.name as patient_name
         FROM referrals r
         JOIN departments d ON r.to_department_id = d.id
         JOIN users pu ON r.patient_id = pu.id
-        WHERE r.from_doctor_id = ? OR r.to_doctor_id = ? OR (r.to_doctor_id IS NULL AND r.to_department_id = ?)
+        WHERE r.from_doctor_id = ? OR r.to_doctor_id = ? OR
+          (r.to_doctor_id IS NULL AND r.to_department_id = ? AND r.to_hospital_id = ?)
         ORDER BY r.created_at DESC
-      `).all(doc.id, doc.id, doc.department_id || -1);
+      `).all(doc.id, doc.id, doc.department_id ?? -1, doc.hospital_id ?? -1);
     }
   } else {
-    referrals = db.prepare('SELECT * FROM referrals ORDER BY created_at DESC LIMIT 100').all();
+    referrals = db.prepare(`
+      SELECT r.* FROM referrals r
+      JOIN doctor_profiles source ON source.id = r.from_doctor_id
+      LEFT JOIN appointments a ON a.id = r.source_appointment_id
+      LEFT JOIN doctor_profiles destination ON destination.id = r.to_doctor_id
+      WHERE (? IS NULL OR COALESCE(a.hospital_id, source.hospital_id) = ? OR COALESCE(r.to_hospital_id, destination.hospital_id) = ?)
+      ORDER BY r.created_at DESC LIMIT 100
+    `).all(req.user.hospital_id, req.user.hospital_id, req.user.hospital_id);
   }
   res.json({ referrals });
 });
@@ -151,7 +167,8 @@ router.get('/referrals/:id/history', authenticateToken, (req, res) => {
   const outcome = getReferralConsultationHistory({
     referralId: Number(req.params.id),
     requesterUserId: req.user.id,
-    requesterRole: req.user.role
+    requesterRole: req.user.role,
+    requesterHospitalId: req.user.hospital_id
   });
   if (outcome.error) return res.status(outcome.statusCode || 403).json({ error: outcome.error });
   res.json(outcome);

@@ -1,86 +1,98 @@
 const { getDB } = require('../db/database');
-const { timeStringToMinutes } = require('../utils/time');
+const { getHospitalTodayDateStr } = require('../utils/time');
+const { calculateDoctorDailyCapacity } = require('./hospitalService');
 
-function getHospitalAnalytics() {
+function toCounts(rows) {
+  return Object.fromEntries(rows.map(row => [row.status, row.count]));
+}
+
+function getHospitalAnalytics(reportDate = null, hospitalId = null, departmentId = null) {
   const db = getDB();
-
-  const totalAppts = db.prepare('SELECT COUNT(*) as c FROM appointments').get().c;
+  const targetDate = reportDate || getHospitalTodayDateStr();
+  const params = { hospital: hospitalId, department: departmentId, date: reportDate };
+  const appointmentScope = `($hospital IS NULL OR a.hospital_id = $hospital)
+    AND ($department IS NULL OR a.department_id = $department)
+    AND ($date IS NULL OR a.appointment_date = $date)`;
   const statusBreakdown = db.prepare(`
-    SELECT status, COUNT(*) as count FROM appointments GROUP BY status
-  `).all();
+    SELECT a.status, COUNT(*) AS count FROM appointments a WHERE ${appointmentScope} GROUP BY a.status
+  `).all(params);
+  const total = statusBreakdown.reduce((sum, { count }) => sum + count, 0);
+  const breakdown = toCounts(statusBreakdown);
+  const completed = breakdown.completed || 0;
+  const cancelled = breakdown.cancelled || 0;
+  const no_show = breakdown.no_show || 0;
+  const pct = value => total ? Math.round(value / total * 1000) / 10 : 0;
 
-  const countByStatus = {};
-  for (const row of statusBreakdown) countByStatus[row.status] = row.count;
+  const channelBreakdown = db.prepare(`
+    SELECT a.booking_type AS status, COUNT(*) AS count FROM appointments a WHERE ${appointmentScope} GROUP BY a.booking_type
+  `).all(params);
+  const departmentWorkload = db.prepare(`
+    SELECT a.department_id, COALESCE(d.name, 'Unassigned') AS department_name,
+      COUNT(*) AS total, SUM(a.status = 'completed') AS completed
+    FROM appointments a LEFT JOIN departments d ON a.department_id = d.id
+    WHERE ${appointmentScope} GROUP BY a.department_id ORDER BY total DESC, department_name
+  `).all(params);
+  const queueScope = `($hospital IS NULL OR q.hospital_id = $hospital)
+    AND ($department IS NULL OR q.department_id = $department)
+    AND ($date IS NULL OR q.queue_date = $date)`;
+  const queue = db.prepare(`
+    SELECT q.status, COUNT(*) AS count FROM opd_queue q WHERE ${queueScope} GROUP BY q.status
+  `).all(params);
+  const wait = db.prepare(`
+    SELECT ROUND(AVG((julianday(q.called_at) - julianday(q.checked_in_at)) * 1440), 1) AS minutes,
+      COUNT(*) AS sample FROM opd_queue q
+    WHERE ${queueScope} AND julianday(q.called_at) >= julianday(q.checked_in_at)
+  `).get(params);
 
-  const cancelledCount = countByStatus.cancelled || 0;
-  const noShowCount = countByStatus.no_show || 0;
-  const completedCount = countByStatus.completed || 0;
+  const waitlist = toCounts(db.prepare(`
+    SELECT w.status, COUNT(*) AS count FROM waiting_list w
+    JOIN doctor_profiles dp ON dp.id = w.doctor_id
+    LEFT JOIN appointments a ON a.id = w.accepted_appointment_id
+    WHERE ($hospital IS NULL OR w.hospital_id = $hospital)
+      AND ($department IS NULL OR COALESCE(a.department_id, dp.department_id) = $department)
+      AND ($date IS NULL OR w.appointment_date = $date) GROUP BY w.status
+  `).all(params));
+  const reschedules = toCounts(db.prepare(`
+    SELECT r.status, COUNT(*) AS count FROM reschedule_offers r JOIN appointments a ON a.id = r.original_appointment_id
+    WHERE ${appointmentScope} GROUP BY r.status
+  `).all(params));
 
-  const cancellationRate = totalAppts > 0 ? Math.round((cancelledCount / totalAppts) * 1000) / 10 : 0;
-  const noShowRate = totalAppts > 0 ? Math.round((noShowCount / totalAppts) * 1000) / 10 : 0;
-
-  // Average OPD wait time (minutes between checked_in_at and called_at, or estimated_wait_mins)
-  const waitRow = db.prepare(`
-    SELECT AVG(
-      CASE
-        WHEN called_at IS NOT NULL AND checked_in_at IS NOT NULL
-        THEN (julianday(called_at) - julianday(checked_in_at)) * 1440.0
-        ELSE estimated_wait_mins
-      END
-    ) as avg_wait
-    FROM opd_queue
-  `).get();
-  const avgWaitTimeMins = waitRow && waitRow.avg_wait !== null ? Math.round(waitRow.avg_wait * 10) / 10 : 0;
-
-  // Recovered cancelled slots via FIFO waiting list
-  const recoveredSlots = db.prepare(`
-    SELECT COUNT(*) as c FROM waiting_list WHERE status = 'ACCEPTED'
-  `).get().c;
-
-  // Doctor utilization (booked active minutes vs daily capacity minutes across active appointments)
   const doctors = db.prepare(`
-    SELECT dp.id, u.name, dp.start_time, dp.end_time, dp.consultation_duration_mins,
-           (SELECT COUNT(*) FROM appointments a WHERE a.doctor_id = dp.id AND a.status IN ('confirmed','checked_in','in_consultation','completed')) as active_bookings
-    FROM doctor_profiles dp
-    JOIN users u ON dp.user_id = u.id
-    WHERE dp.is_active = 1
-  `).all();
-
-  const doctorUtilization = doctors.map((d) => {
-    const startM = timeStringToMinutes(d.start_time) || 540;
-    const endM = timeStringToMinutes(d.end_time) || 1020;
-    const dailyCapacitySlots = Math.max(1, Math.floor((endM - startM) / (d.consultation_duration_mins || 30)));
-    const utilPct = Math.min(100, Math.round((d.active_bookings / dailyCapacitySlots) * 1000) / 10);
+    SELECT dp.*, u.name, d.name AS department_name, h.name AS hospital_name
+    FROM doctor_profiles dp JOIN users u ON dp.user_id = u.id
+    LEFT JOIN departments d ON d.id = dp.department_id LEFT JOIN hospitals h ON h.id = dp.hospital_id
+    WHERE dp.is_active = 1 AND ($hospital IS NULL OR dp.hospital_id = $hospital)
+      AND ($department IS NULL OR dp.department_id = $department)
+    ORDER BY u.name
+  `).all({ hospital: hospitalId, department: departmentId });
+  const doctorUtilization = doctors.map(doctor => {
+    const cap = calculateDoctorDailyCapacity(db, doctor, targetDate, hospitalId);
     return {
-      doctor_id: d.id,
-      doctor_name: d.name,
-      active_bookings: d.active_bookings,
-      daily_slot_capacity: dailyCapacitySlots,
-      utilization_percent: utilPct
+      doctor_id: doctor.id, doctor_name: doctor.name, department_name: doctor.department_name,
+      hospital_name: doctor.hospital_name, reporting_date: targetDate,
+      available_working_minutes: cap.available_working_minutes, active_bookings: cap.booked.total,
+      daily_slot_capacity: cap.max_daily_capacity,
+      utilization_percent: cap.max_daily_capacity > 0
+        ? Math.min(100, Math.round(cap.booked.total / cap.max_daily_capacity * 1000) / 10) : 0
     };
   });
-
   const paymentSummary = db.prepare(`
-    SELECT status, COUNT(*) as count, COALESCE(SUM(amount), 0) as total_amount
-    FROM payments GROUP BY status
-  `).all();
+    SELECT p.status, COUNT(*) AS count, COALESCE(SUM(p.amount), 0) AS total_amount
+    FROM payments p LEFT JOIN appointments a ON a.id = p.appointment_id
+    WHERE ${appointmentScope} GROUP BY p.status
+  `).all(params);
 
   return {
-    appointments: {
-      total: totalAppts,
-      completed: completedCount,
-      cancelled: cancelledCount,
-      no_show: noShowCount,
-      breakdown: countByStatus
-    },
+    reporting_date: targetDate,
+    filters: { date: reportDate, hospital_id: hospitalId, department_id: departmentId },
+    appointments: { total, completed, cancelled, no_show, breakdown, channels: toCounts(channelBreakdown) },
     metrics: {
-      average_waiting_time_mins: avgWaitTimeMins,
-      cancellation_rate_percent: cancellationRate,
-      no_show_rate_percent: noShowRate,
-      recovered_cancelled_slots: recoveredSlots
+      average_waiting_time_mins: wait.minutes ?? 0, measured_waits: wait.sample,
+      cancellation_rate_percent: pct(cancelled), no_show_rate_percent: pct(no_show),
+      recovered_cancelled_slots: waitlist.ACCEPTED || 0
     },
-    doctor_utilization: doctorUtilization,
-    payment_summary: paymentSummary
+    queue: toCounts(queue), waitlist, reschedules, department_workload: departmentWorkload,
+    doctor_utilization: doctorUtilization, payment_summary: paymentSummary
   };
 }
 
