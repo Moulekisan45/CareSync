@@ -8,7 +8,7 @@ export const workingDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export function DayOptions({ value }) {
   return <fieldset className="min-w-0">
     <legend className="text-sm font-medium">Working days</legend>
-    <div className="mt-1 flex flex-wrap gap-3">{workingDays.map(day => <label key={day} className="inline-flex items-center gap-1 text-sm">
+    <div className="mt-1 flex flex-wrap gap-3">{workingDays.map(day => <label key={day} className="day-option">
       <input type="checkbox" name="days" value={day} defaultChecked={String(value || '').split(',').includes(day)} /> {day}
     </label>)}</div>
   </fieldset>;
@@ -61,11 +61,13 @@ export default function AdminSchedule({ hospital, departments, accounts, holiday
             {[['consultation_duration_mins', 'Consultation minutes', 5], ['buffer_mins', 'Buffer minutes', 0]].map(([key, label, min]) =>
               <label key={key} className="block text-sm font-medium">{label}<input className="input-field mt-1" name={key} type="number" min={min} max="120" defaultValue={profile[key]} required /></label>)}
           </div>
+          <fieldset className="space-y-3"><legend className="font-semibold">Channel allocation</legend>
           <div className="grid gap-3 sm:grid-cols-3">
             {[['online_quota', 'Online'], ['walkin_quota', 'Walk-in'], ['referral_quota', 'Referral']].map(([key, label]) =>
               <label key={key} className="block text-sm font-medium">{label} quota<input className="input-field mt-1" name={key} type="number" min="0" defaultValue={profile[key] ?? ''} /></label>)}
           </div>
-          <p className="text-xs text-gray-600">Leave all quotas blank to share capacity across channels.</p>
+          <p className="text-xs text-gray-600">These are allocation limits. Open slots depend on the date, breaks, holidays and existing bookings. Leave all quotas blank to share capacity.</p>
+          </fieldset>
           <button className="btn-primary" disabled={pending}>Save schedule</button>
         </form>
         <form className="space-y-3 border-t pt-4" key={'break' + id} onSubmit={async event => {

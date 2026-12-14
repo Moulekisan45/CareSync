@@ -91,7 +91,7 @@ async function main() {
       await click('Sign In','form button');
     };
     const mobile = async () => {
-      for (const width of [320,390,768,1440]) {
+      for (const width of [320,390,768,1024,1440,1920]) {
         await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<769});
         await until(() => evaluate('innerWidth === '+width+' && document.documentElement.scrollWidth <= '+width), 'layout without horizontal overflow at '+width+' px');
       }
@@ -195,7 +195,8 @@ async function main() {
     assert.equal(db.prepare('SELECT status FROM appointments WHERE id=?').get(displaced).status,'confirmed');
 
     await click('Accounts');
-    await see('Create staff or doctor account');
+    await click('Create staff or doctor account');
+    await until(() => evaluate('!!document.querySelector("dialog[open]")'), 'account creation dialog opens');
     await fill('input[name=name]','Browser New Staff');
     await fill('input[name=email]','new-browser-staff@example.invalid');
     await fill('input[name=password]',password);
@@ -257,7 +258,8 @@ async function main() {
     await click('Assign department');
     await see('Department assigned.');
     await click('Accounts');
-    await see('Create staff or doctor account');
+    await click('Create staff or doctor account');
+    await until(() => evaluate('!!document.querySelector("dialog[open]")'), 'account creation dialog opens');
     await fill('form select:not([name])','doctor');
     await fill('input[name=name]','Browser New Doctor');
     await fill('input[name=email]','new-browser-doctor@example.invalid');
@@ -305,7 +307,7 @@ async function main() {
     await fill('input[required][minlength="5"]','Synthetic shift resumed');
     await click('Resume routine queue');
     await see('Routine queue resumed.');
-    console.log('Staff browser journey passed: scoped hospital, daily queue, pause/resume, 320/390/768/1440 px.');
+    console.log('Staff browser journey passed: scoped hospital, daily queue, pause/resume and six responsive widths.');
 
     await click('Logout');
     await enter('/register');
@@ -443,6 +445,58 @@ async function main() {
     assert.equal(db.prepare('SELECT status FROM opd_queue WHERE id=?').get(walkIn.id).status,'COMPLETED');
     assert.equal(chrome.errors.length,1);
     console.log('Staff registered and admitted a walk-in patient; the doctor called and completed the same token.');
+
+await click('Logout');
+    await login(staff);
+    await fill('input[type=date]',bookingDate);
+    await click('Check-in');
+    const checkInForm = 'form:has(option[value=appointment_id])';
+    await fill(checkInForm+' select','appointment_id');
+    await fill(checkInForm+' input',familyVisit.id);
+    await click('Find appointments');
+    await see('Synthetic Family Member');
+    await click('Verify and check in');
+    await see('Checked in. Token');
+    const familyToken = db.prepare('SELECT id,token_number FROM opd_queue WHERE appointment_id=?').get(familyVisit.id);
+    assert.ok(familyToken?.token_number);
+    await click('Find appointments');
+    await until(() => evaluate('!!document.querySelector("section[aria-labelledby=intake-heading] article") && ![...document.querySelectorAll("section[aria-labelledby=intake-heading] article button")].some(button => button.textContent.trim() === "Verify and check in")'),'duplicate check-in action hidden');
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM opd_queue WHERE appointment_id=?').get(familyVisit.id).count,1);
+    await click('Logout');
+    await login(billedDoctor);
+    await fill('input[type=date]',bookingDate);
+    await see(familyToken.token_number);
+    await click('Call next');
+    await see('Next token called.');
+    await click('Write prescription');
+    await fill('textarea[name=diagnosis]','Synthetic family visit note');
+    await fill('textarea[name=medicines]','Synthetic fixture text');
+    await click('Save');
+    await see('Prescription saved.');
+    await click('Complete consultation');
+    await see('Consultation completed.');
+    assert.equal(db.prepare('SELECT status FROM opd_queue WHERE id=?').get(familyToken.id).status,'COMPLETED');
+    await click('Logout');
+    await login(payer);
+    await click('Prescriptions','nav a');
+    await see('Synthetic family visit note');
+    console.log('Family booking, staff check-in, duplicate protection, doctor handoff and patient prescription history passed.');
+
+    await enter('/hub');
+    await click('Refresh Queue');
+    await see('Currently serving token');
+    await send('Network.setBlockedURLs',{urls:[origin+'/api/queue/live/*']});
+    try {
+      await click('Refresh Queue');
+      await see('Queue refresh failed.');
+      await see('Last successful update');
+      assert.equal(chrome.errors.filter(item=>item.includes('AxiosError')).length,0);
+    } finally {
+      await send('Network.setBlockedURLs',{urls:[]});
+    }
+    await click('Refresh Queue');
+    await until(() => evaluate('!document.body.innerText.includes("Queue refresh failed.") && document.body.innerText.includes("Currently serving token")'), 'queue recovers');
+    console.log('Hospital Hub renders a stale-data warning and recovers without an uncaught exception.');
 
   } finally {
     if (chrome) await chrome.close();

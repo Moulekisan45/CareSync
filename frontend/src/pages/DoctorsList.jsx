@@ -1,16 +1,22 @@
-import { useState, useEffect } from 'react';
+import { LoadingPanel } from '../components/Workspace';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import api from '../api/axios';
+import api, { loadHospitals } from '../api/axios';
 import { getHospitalTodayDateStr } from '../utils/date';
 
 export default function DoctorsList() {
+  const searchRequest = useRef(null);
+  const [directoryError, setDirectoryError] = useState(false);
+  const [departmentError, setDepartmentError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [searchError,setSearchError] = useState(false);
   const navigate = useNavigate();
   const [hospitals, setHospitals] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [hospitalId, setHospitalId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
-  const [date, setDate] = useState(getHospitalTodayDateStr());
+  const [date, setDate] = useState(getHospitalTodayDateStr);
   const [search, setSearch] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [autoBooking, setAutoBooking] = useState(false);
@@ -18,23 +24,35 @@ export default function DoctorsList() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.get('/hospitals', { params: { active: 'true' } })
-      .then((res) => setHospitals(res.data.hospitals || []))
-      .catch(console.error);
-    fetchDepartments('');
-    fetchDoctors({});
+    const controller = new AbortController();
+    const { signal } = controller;
+    setDirectoryError(false);
+    loadHospitals(null, { params: { active: 'true' }, signal })
+      .then(rows => { if (!signal.aborted) setHospitals(rows || []); })
+      .catch(() => { if (!signal.aborted) setDirectoryError(true); });
+    return () => controller.abort();
+  }, [retry]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setDepartmentError(false);
+    api.get('/departments', { params: hospitalId ? { hospital_id: hospitalId } : {}, signal })
+      .then(res => { if (!signal.aborted) setDepartments(res.data.departments || []); })
+      .catch(() => { if (!signal.aborted) setDepartmentError(true); });
+    return () => controller.abort();
+  }, [hospitalId, retry]);
+
+  useEffect(() => {
+    fetchDoctors();
+    return () => searchRequest.current?.abort();
   }, []);
 
-  const fetchDepartments = async (hId) => {
-    try {
-      const res = await api.get('/departments', { params: hId ? { hospital_id: hId } : {} });
-      setDepartments(res.data.departments || []);
-    } catch (err) {
-      console.error('Error fetching departments:', err);
-    }
-  };
-
   const fetchDoctors = async ({ hId = hospitalId, dId = departmentId, spec = search, targetDate = date } = {}) => {
+    searchRequest.current?.abort();
+    const controller = new AbortController();
+    searchRequest.current = controller;
+    setSearchError(false);
     setLoading(true);
     try {
       const params = {};
@@ -42,32 +60,32 @@ export default function DoctorsList() {
       if (dId) params.department_id = dId;
       if (spec) params.specialization = spec;
       if (targetDate) params.date = targetDate;
-      const res = await api.get('/doctors', { params });
-      setDoctors(res.data.doctors || []);
-    } catch (err) {
-      console.error('Error fetching doctors:', err);
+      const res = await api.get('/doctors', { params, signal: controller.signal });
+      if (!controller.signal.aborted) setDoctors(res.data.doctors || []);
+    } catch {
+      if (!controller.signal.aborted) setSearchError(true);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
   const handleHospitalChange = (val) => {
     setHospitalId(val);
     setDepartmentId('');
-    fetchDepartments(val);
-    fetchDoctors({ hId: val, dId: '', spec: search, targetDate: date });
+    setDepartments([]);
+    fetchDoctors({ hId: val, dId: '' });
   };
 
   const handleDepartmentChange = (val) => {
     setDepartmentId(val);
-    fetchDoctors({ hId: hospitalId, dId: val, spec: search, targetDate: date });
+    fetchDoctors({ dId: val });
   };
 
   const handleNotSureDepartment = () => {
     const genMed = departments.find((d) => d.is_general_medicine === 1 || d.code === 'GENMED');
     if (genMed) {
       setDepartmentId(String(genMed.id));
-      fetchDoctors({ hId: hospitalId, dId: String(genMed.id), spec: search, targetDate: date });
+      fetchDoctors({ dId: String(genMed.id) });
       setAutoMsg('Routed to General Medicine for routine outpatient consultation.');
     }
   };
@@ -99,27 +117,27 @@ export default function DoctorsList() {
   const handleSearch = (e) => {
     e.preventDefault();
     setAutoMsg('');
-    fetchDoctors({ hId: hospitalId, dId: departmentId, spec: search.trim(), targetDate: date });
+    fetchDoctors({ spec: search.trim() });
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+    <div className="page-wrap space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Find a Government Hospital Doctor</h1>
-          <p className="text-gray-500 mt-1 text-sm">Select hospital, department, and date to check live capacity and book</p>
+          <p className="text-gray-500 mt-1 text-sm">Filter by hospital, department or specialty to check availability</p>
         </div>
 
         <form onSubmit={handleSearch} className="flex gap-2 w-full sm:w-auto">
           <input
             className="input-field w-full sm:w-56"
-            placeholder="Search specialization..."
+            aria-label="Search specialization" placeholder="Search specialization..."
             value={search}
             onChange={(e) => {
               const val = e.target.value;
               setSearch(val);
               if (val.trim() === '') {
-                fetchDoctors({ hId: hospitalId, dId: departmentId, spec: '', targetDate: date });
+                fetchDoctors({ spec: '' });
               }
             }}
           />
@@ -131,8 +149,8 @@ export default function DoctorsList() {
       <div className="card space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Government Hospital</label>
-            <select
+            <label htmlFor="filter-select19" className="block text-xs font-medium text-gray-600 mb-1">Government Hospital</label>
+            <select id="filter-select19"
               className="input-field"
               value={hospitalId}
               onChange={(e) => handleHospitalChange(e.target.value)}
@@ -147,8 +165,8 @@ export default function DoctorsList() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Department</label>
-            <select
+            <label htmlFor="filter-select10" className="block text-xs font-medium text-gray-600 mb-1">Department</label>
+            <select id="filter-select10"
               className="input-field"
               value={departmentId}
               onChange={(e) => handleDepartmentChange(e.target.value)}
@@ -161,15 +179,15 @@ export default function DoctorsList() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Appointment Date</label>
-            <input
+            <label htmlFor="filter-input16" className="block text-xs font-medium text-gray-600 mb-1">Appointment Date</label>
+            <input id="filter-input16"
               type="date"
               className="input-field"
               min={getHospitalTodayDateStr()}
               value={date}
               onChange={(e) => {
                 setDate(e.target.value);
-                fetchDoctors({ hId: hospitalId, dId: departmentId, spec: search, targetDate: e.target.value });
+                fetchDoctors({ targetDate: e.target.value });
               }}
             />
           </div>
@@ -190,7 +208,7 @@ export default function DoctorsList() {
           <div className="pt-3 border-t border-gray-100 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
             <input
               className="input-field flex-1 text-sm"
-              placeholder="Optional symptoms / reason for visit..."
+              aria-label="Reason for visit" placeholder="Optional symptoms / reason for visit..."
               value={symptoms}
               onChange={(e) => setSymptoms(e.target.value)}
             />
@@ -210,13 +228,15 @@ export default function DoctorsList() {
         )}
       </div>
 
+      {(directoryError || departmentError) && <p role="alert" className="card">
+        {directoryError ? 'Hospital directory' : 'Department list'} unavailable.{' '}
+        <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
+      </p>}
       {loading ? (
-        <div className="flex justify-center items-center min-h-[40vh]">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
-        </div>
-      ) : doctors.length === 0 ? (
-        <div className="text-center py-16 text-gray-400">
-          <span className="text-6xl block mb-4">🔍</span>
+        <LoadingPanel>Loading doctors…</LoadingPanel>
+      ) : searchError ? <p role="alert" className="card">Doctor search is unavailable. <button className="underline" onClick={() => fetchDoctors()}>Retry search</button></p> : doctors.length === 0 ? (
+        <div className="card text-center py-10 text-gray-600" role="status">
+
           <p className="text-lg">
             {search.trim()
               ? `No doctors found for specialization "${search.trim()}".`
@@ -228,14 +248,14 @@ export default function DoctorsList() {
           {doctors.map((doc) => {
             const cap = doc.capacity;
             return (
-              <div key={doc.profile_id} className="card flex flex-col justify-between">
+              <div key={doc.profile_id} className="card directory-doctor flex flex-col justify-between">
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-semibold text-gray-900">{doc.name}</h3>
-                      <p className="text-medical-600 font-medium text-sm">{doc.department_name || doc.specialization}</p>
+                      <p className="text-medical-600 font-medium text-sm">{doc.specialization || doc.department_name}</p>
                       {doc.hospital_name && (
-                        <p className="text-xs text-gray-500 mt-0.5">🏥 {doc.hospital_name}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{doc.hospital_name}</p>
                       )}
                     </div>
                     <span className="bg-medical-50 text-medical-700 text-sm font-semibold px-3 py-1 rounded-full whitespace-nowrap">
@@ -246,9 +266,9 @@ export default function DoctorsList() {
                   <p className="text-gray-500 text-sm mt-3 line-clamp-2">{doc.bio || 'No bio available.'}</p>
 
                   <div className="mt-4 flex flex-wrap gap-3 text-xs text-gray-500">
-                    <span>📋 {doc.experience_years} yrs exp</span>
-                    <span>📅 {doc.available_days}</span>
-                    <span>🕐 {doc.start_time} – {doc.end_time} ({doc.consultation_duration_mins}m)</span>
+                    <span>{doc.experience_years} yrs exp</span>
+                    <span>{doc.available_days}</span>
+                    <span>{doc.start_time} – {doc.end_time} ({doc.consultation_duration_mins}m)</span>
                   </div>
 
                   {cap && (

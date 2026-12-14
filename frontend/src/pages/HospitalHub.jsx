@@ -1,391 +1,197 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import api from '../api/axios';
+import api, { loadHospitals } from '../api/axios';
+import { DashboardMessage, DashboardStats, dashboardError } from '../components/DashboardParts';
+import { LoadingPanel } from '../components/Workspace';
+import StaffHospitalSettings from '../components/StaffHospitalSettings';
+
+const languageNames = { en: 'English', ta: 'Tamil' };
 
 export default function HospitalHub() {
   const { user } = useAuth();
-  const [departments, setDepartments] = useState([]);
-  const [hospitals, setHospitals] = useState([]);
-  const [doctors, setDoctors] = useState([]);
-  const [newHospital, setNewHospital] = useState({ code: '', name: '', type: 'DISTRICT_HOSPITAL', address: '', contact_phone: '', open_time: '08:00', close_time: '17:00' });
-  const [assignForm, setAssignForm] = useState({ hospital_id: '', department_id: '' });
-  const [scheduleForm, setScheduleForm] = useState({ doctor_id: '', start_time: '09:00', end_time: '17:00', consultation_duration_mins: 30, online_quota: '', walkin_quota: '', referral_quota: '' });
-  const [guidanceQuery, setGuidanceQuery] = useState('');
-  const [guidanceResult, setGuidanceResult] = useState(null);
-  const [notifications, setNotifications] = useState([]);
-  const [waitlist, setWaitlist] = useState([]);
-  const [reschedules, setReschedules] = useState([]);
-  const [selectedDoctor, setSelectedDoctor] = useState('');
-  const [liveQueue, setLiveQueue] = useState(null);
-  const [analytics, setAnalytics] = useState(null);
-  const [statusMsg, setStatusMsg] = useState('');
+  const [directory, setDirectory] = useState(null);
+  const [directoryError, setDirectoryError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [selected, setSelected] = useState('');
+  const [snapshot, setSnapshot] = useState(null);
+  const queue = snapshot?.doctor === selected ? snapshot.data : null;
+  const [queueError, setQueueError] = useState('');
+  const [loadingQueue, setLoadingQueue] = useState(false);
+  const [description, setDescription] = useState('');
+  const [guidance, setGuidance] = useState(null);
+  const [guidanceError, setGuidanceError] = useState('');
+  const [loadingGuidance, setLoadingGuidance] = useState(false);
+  const [language, setLanguage] = useState(user.preferred_language);
+  const [savingLanguage, setSavingLanguage] = useState(false);
+  const [feedback, setFeedback] = useState({});
+  const operational = ['staff', 'admin'].includes(user.role);
+  const scoped = operational && user.hospital_id;
 
   useEffect(() => {
-    loadInitial();
-  }, [user]);
-
-  const loadInitial = async () => {
-    try {
-      const [hospRes, deptRes, docRes, notifRes] = await Promise.all([
-        api.get('/hospitals'),
-        api.get('/departments'),
-        api.get('/doctors'),
-        api.get('/notifications')
-      ]);
-      setHospitals(hospRes.data.hospitals || []);
-      setDepartments(deptRes.data.departments || []);
-      setDoctors(docRes.data.doctors || []);
-      setNotifications(notifRes.data.notifications || []);
-      if (hospRes.data.hospitals?.length > 0 && !assignForm.hospital_id) {
-        setAssignForm((prev) => ({ ...prev, hospital_id: String(hospRes.data.hospitals[0].id) }));
-      }
-      if (deptRes.data.departments?.length > 0 && !assignForm.department_id) {
-        setAssignForm((prev) => ({ ...prev, department_id: String(deptRes.data.departments[0].id) }));
-      }
-      if (docRes.data.doctors?.length > 0 && !selectedDoctor) {
-        setSelectedDoctor(String(docRes.data.doctors[0].profile_id));
-        setScheduleForm((prev) => ({ ...prev, doctor_id: String(docRes.data.doctors[0].profile_id) }));
-      }
-
-      if (user?.role === 'patient') {
-        const [wlRes, rsRes] = await Promise.all([
-          api.get('/waitlist'),
-          api.get('/reschedules')
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    const load = async () => {
+      setDirectoryError('');
+      try {
+        const [hospitals, doctors, inbox, analytics, departments] = await Promise.all([
+          loadHospitals(scoped, options),
+          api.get('/doctors', { ...options, params: scoped ? { hospital_id: user.hospital_id } : undefined }),
+          api.get('/notifications', options),
+          operational ? api.get('/admin/analytics', options) : null,
+          user.role === 'staff' ? api.get('/departments', options) : null
         ]);
-        setWaitlist(wlRes.data.waiting_list || []);
-        setReschedules(rsRes.data.offers || []);
+        if (controller.signal.aborted) return;
+        const clinicians = doctors.data.doctors;
+        setDirectory({
+          hospitals,
+          doctors: clinicians, notifications: inbox.data.notifications,
+          analytics: analytics?.data, departments: departments?.data.departments
+        });
+        setSelected(current => clinicians.some(doctor => String(doctor.profile_id) === current) ? current : String(clinicians[0]?.profile_id ?? ''));
+      } catch (error) {
+        if (!controller.signal.aborted) setDirectoryError(dashboardError(error));
       }
+    };
+    load();
+    return () => controller.abort();
+  }, [operational, scoped, user.hospital_id, user.role, revision]);
 
-      if (['staff', 'admin'].includes(user?.role)) {
-        const anRes = await api.get('/admin/analytics');
-        setAnalytics(anRes.data);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const checkGuidance = async (e) => {
-    e.preventDefault();
-    const res = await api.post('/departments/guidance', { symptoms: guidanceQuery });
-    setGuidanceResult(res.data);
-  };
-
-  const fetchLiveQueue = async () => {
-    if (!selectedDoctor) return;
-    const res = await api.get(`/queue/live/${selectedDoctor}`);
-    setLiveQueue(res.data);
-  };
-
-  const switchLanguage = async (lang) => {
-    await api.patch('/auth/language', { language: lang });
-    setStatusMsg(`Notification language set to ${lang === 'ta' ? 'Tamil (தமிழ்)' : 'English'}.`);
-    loadInitial();
-  };
-
-  const respondWaitlist = async (id, action) => {
+  async function fetchQueue() {
+    setQueueError('');
+    setLoadingQueue(true);
     try {
-      await api.post(`/waitlist/${id}/respond`, { action });
-      setStatusMsg(`Waiting list offer ${action}ed.`);
-      loadInitial();
-    } catch (err) {
-      setStatusMsg(err.response?.data?.error || 'Action failed.');
+      const { data } = await api.get('/queue/live/' + selected);
+      setSnapshot({ doctor: selected, data });
+    } catch (error) {
+      setQueueError(dashboardError(error));
+    } finally {
+      setLoadingQueue(false);
     }
-  };
+  }
 
-  const respondReschedule = async (id, action) => {
+  async function requestGuidance(event) {
+    event.preventDefault();
+    setLoadingGuidance(true);
+    setGuidance(null);
+    setGuidanceError('');
     try {
-      await api.post(`/reschedules/${id}/respond`, { action });
-      setStatusMsg(`Reschedule offer ${action}ed.`);
-      loadInitial();
-    } catch (err) {
-      setStatusMsg(err.response?.data?.error || 'Action failed.');
+      const { data } = await api.post('/departments/guidance', { symptoms: description.trim() });
+      setGuidance(data);
+    } catch (error) {
+      setGuidanceError(dashboardError(error));
+    } finally {
+      setLoadingGuidance(false);
     }
-  };
+  }
 
-  const handleCreateHospital = async (e) => {
-    e.preventDefault();
+  async function switchLanguage(next) {
+    setSavingLanguage(true);
+    setFeedback({});
     try {
-      await api.post('/hospitals', newHospital);
-      setStatusMsg('Hospital created successfully.');
-      setNewHospital({ code: '', name: '', type: 'DISTRICT_HOSPITAL', address: '', contact_phone: '', open_time: '08:00', close_time: '17:00' });
-      loadInitial();
-    } catch (err) {
-      setStatusMsg(err.response?.data?.error || 'Failed to create hospital.');
+      await api.patch('/auth/language', { language: next });
+      setLanguage(next);
+      setFeedback({ message: 'Notification language set to ' + languageNames[next] + '.' });
+    } catch (error) {
+      setFeedback({ error: dashboardError(error) });
+    } finally {
+      setSavingLanguage(false);
     }
-  };
+  }
 
-  const toggleHospitalStatus = async (h) => {
-    try {
-      await api.patch(`/hospitals/${h.id}`, { is_active: !h.is_active });
-      setStatusMsg(`Hospital ${h.name} ${h.is_active ? 'deactivated' : 'activated'}.`);
-      loadInitial();
-    } catch (err) {
-      setStatusMsg(err.response?.data?.error || 'Failed to update hospital.');
-    }
-  };
-
-  const handleAssignDepartment = async (e) => {
-    e.preventDefault();
-    try {
-      await api.post(`/hospitals/${assignForm.hospital_id}/departments`, {
-        department_id: Number(assignForm.department_id),
-        is_active: true
-      });
-      setStatusMsg('Department assigned to hospital.');
-      loadInitial();
-    } catch (err) {
-      setStatusMsg(err.response?.data?.error || 'Failed to assign department.');
-    }
-  };
-
-  const handleUpdateSchedule = async (e) => {
-    e.preventDefault();
-    try {
-      await api.patch(`/admin/doctors/${scheduleForm.doctor_id}/schedule`, {
-        start_time: scheduleForm.start_time,
-        end_time: scheduleForm.end_time,
-        consultation_duration_mins: Number(scheduleForm.consultation_duration_mins),
-        online_quota: scheduleForm.online_quota !== '' ? Number(scheduleForm.online_quota) : null,
-        walkin_quota: scheduleForm.walkin_quota !== '' ? Number(scheduleForm.walkin_quota) : null,
-        referral_quota: scheduleForm.referral_quota !== '' ? Number(scheduleForm.referral_quota) : null
-      });
-      setStatusMsg('Doctor schedule & capacity quotas updated.');
-      loadInitial();
-    } catch (err) {
-      setStatusMsg(err.response?.data?.error || 'Failed to update doctor schedule.');
-    }
-  };
-
-  return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">🏥 Government Hospital Hub</h1>
-          <p className="text-gray-500 text-sm">OPD Live Queue, Department Guidance, Notifications & Hospital Analytics</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Language:</span>
-          <button onClick={() => switchLanguage('en')} className="btn-secondary text-xs py-1 px-3">English</button>
-          <button onClick={() => switchLanguage('ta')} className="btn-secondary text-xs py-1 px-3">தமிழ் (Tamil)</button>
-        </div>
+  const report = directory?.analytics;
+  return <div className="page-wrap space-y-6">
+    <header className="page-heading">
+      <div><h1>Government Hospital Hub</h1><p>Hospital information, outpatient queues and notices</p></div>
+      <div className="segmented" role="group" aria-label="Notification language">
+        {Object.entries(languageNames).map(([code, name]) => (
+          <button key={code} type="button" aria-pressed={language === code} disabled={savingLanguage} onClick={() => switchLanguage(code)}>
+            {code === 'ta' ? <><span lang="ta">தமிழ்</span> (Tamil)</> : name}
+          </button>
+        ))}
       </div>
-
-      {statusMsg && (
-        <div className="bg-medical-50 text-medical-800 px-4 py-3 rounded-lg text-sm">{statusMsg}</div>
-      )}
-
-      {/* Admin / Staff Analytics */}
-      {analytics && (
-        <div className="card">
-          <h2 className="text-lg font-bold text-gray-900 mb-4">📊 Hospital Analytics Overview</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-            <div className="p-3 bg-gray-50 rounded-lg text-center">
-              <p className="text-2xl font-bold text-medical-700">{analytics.appointments.total}</p>
-              <p className="text-xs text-gray-500">Total Appointments</p>
-            </div>
-            <div className="p-3 bg-gray-50 rounded-lg text-center">
-              <p className="text-2xl font-bold text-blue-600">{analytics.metrics.average_waiting_time_mins}m</p>
-              <p className="text-xs text-gray-500">Avg Wait Time</p>
-            </div>
-            <div className="p-3 bg-gray-50 rounded-lg text-center">
-              <p className="text-2xl font-bold text-amber-600">{analytics.metrics.cancellation_rate_percent}%</p>
-              <p className="text-xs text-gray-500">Cancellation Rate</p>
-            </div>
-            <div className="p-3 bg-gray-50 rounded-lg text-center">
-              <p className="text-2xl font-bold text-green-600">{analytics.metrics.recovered_cancelled_slots}</p>
-              <p className="text-xs text-gray-500">Recovered Slots</p>
-            </div>
-          </div>
-          <p className="text-xs text-gray-500">Departments Active: {departments.length} · No-Show Rate: {analytics.metrics.no_show_rate_percent}%</p>
-        </div>
-      )}
-
-      {/* Admin / Staff Hospital, Department & Capacity Controls */}
-      {['admin', 'staff'].includes(user?.role) && (
-        <div className="card space-y-6">
-          <h2 className="text-lg font-bold text-gray-900">🏥 Hospital, Department & Schedule Administration</h2>
-
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-gray-700">Government Hospitals ({hospitals.length})</h3>
-            <div className="grid sm:grid-cols-2 gap-3">
-              {hospitals.map((h) => (
-                <div key={h.id} className="p-3 border rounded-lg flex justify-between items-center text-sm gap-2">
-                  <div>
-                    <p className="font-semibold text-gray-900">{h.name} ({h.code})</p>
-                    <p className="text-xs text-gray-500">{h.type} · {h.open_time}–{h.close_time}</p>
-                  </div>
-                  {user?.role === 'admin' && (
-                    <button
-                      onClick={() => toggleHospitalStatus(h)}
-                      className={`text-xs px-2.5 py-1 rounded font-medium ${h.is_active ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}
-                    >
-                      {h.is_active ? 'Active' : 'Inactive'}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {user?.role === 'admin' && (
-            <form onSubmit={handleCreateHospital} className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-gray-100">
-              <input className="input-field text-sm" placeholder="Code (e.g. DGH-02)" value={newHospital.code} onChange={(e) => setNewHospital({ ...newHospital, code: e.target.value })} required />
-              <input className="input-field text-sm" placeholder="Hospital Name" value={newHospital.name} onChange={(e) => setNewHospital({ ...newHospital, name: e.target.value })} required />
-              <select className="input-field text-sm" value={newHospital.type} onChange={(e) => setNewHospital({ ...newHospital, type: e.target.value })}>
-                <option value="DISTRICT_HOSPITAL">District Government Hospital</option>
-                <option value="MEDICAL_COLLEGE">Government Medical College</option>
-              </select>
-              <input className="input-field text-sm sm:col-span-2" placeholder="Address" value={newHospital.address} onChange={(e) => setNewHospital({ ...newHospital, address: e.target.value })} required />
-              <button type="submit" className="btn-primary text-sm">Add Hospital</button>
-            </form>
-          )}
-
-          <form onSubmit={handleAssignDepartment} className="flex flex-wrap gap-3 items-center pt-3 border-t border-gray-100">
-            <span className="text-xs font-semibold text-gray-600">Assign Department:</span>
-            <select className="input-field text-sm max-w-xs" value={assignForm.hospital_id} onChange={(e) => setAssignForm({ ...assignForm, hospital_id: e.target.value })}>
-              {hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-            </select>
-            <select className="input-field text-sm max-w-xs" value={assignForm.department_id} onChange={(e) => setAssignForm({ ...assignForm, department_id: e.target.value })}>
-              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-            <button type="submit" className="btn-secondary text-sm">Enable Department</button>
-          </form>
-
-          <form onSubmit={handleUpdateSchedule} className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-gray-100">
-            <select className="input-field text-sm col-span-2" value={scheduleForm.doctor_id} onChange={(e) => setScheduleForm({ ...scheduleForm, doctor_id: e.target.value })}>
-              {doctors.map((d) => <option key={d.profile_id} value={d.profile_id}>{d.name} ({d.hospital_code || 'Hosp'})</option>)}
-            </select>
-            <input className="input-field text-sm" placeholder="Start (09:00)" value={scheduleForm.start_time} onChange={(e) => setScheduleForm({ ...scheduleForm, start_time: e.target.value })} />
-            <input className="input-field text-sm" placeholder="End (17:00)" value={scheduleForm.end_time} onChange={(e) => setScheduleForm({ ...scheduleForm, end_time: e.target.value })} />
-            <input type="number" className="input-field text-sm" placeholder="Duration (mins)" value={scheduleForm.consultation_duration_mins} onChange={(e) => setScheduleForm({ ...scheduleForm, consultation_duration_mins: e.target.value })} />
-            <input type="number" className="input-field text-sm" placeholder="Online Quota" value={scheduleForm.online_quota} onChange={(e) => setScheduleForm({ ...scheduleForm, online_quota: e.target.value })} />
-            <input type="number" className="input-field text-sm" placeholder="Walk-in Quota" value={scheduleForm.walkin_quota} onChange={(e) => setScheduleForm({ ...scheduleForm, walkin_quota: e.target.value })} />
-            <input type="number" className="input-field text-sm" placeholder="Referral Quota" value={scheduleForm.referral_quota} onChange={(e) => setScheduleForm({ ...scheduleForm, referral_quota: e.target.value })} />
-            <button type="submit" className="btn-primary text-sm col-span-2 sm:col-span-4">Update Schedule & Quotas</button>
-          </form>
-        </div>
-      )}
-
-      {/* Department Guidance ("Not Sure Which Doctor to Consult?") */}
-      <div className="card">
-        <h2 className="text-lg font-bold text-gray-900 mb-2">❓ Not Sure Which Doctor to Consult?</h2>
-        <p className="text-xs text-gray-500 mb-4">Describe routine symptoms for department routing (not a medical diagnosis).</p>
-        <form onSubmit={checkGuidance} className="flex gap-2">
-          <input
-            className="input-field flex-1"
-            placeholder="e.g., fever and body ache since yesterday..."
-            value={guidanceQuery}
-            onChange={(e) => setGuidanceQuery(e.target.value)}
-          />
-          <button type="submit" className="btn-primary">Get Guidance</button>
-        </form>
-        {guidanceResult && (
-          <div className="mt-4 p-4 bg-gray-50 rounded-lg space-y-2 text-sm">
-            <p className="text-xs text-gray-500 italic">{guidanceResult.disclaimer}</p>
-            {guidanceResult.urgent_care_recommended && (
-              <p className="text-red-700 font-semibold bg-red-50 p-2 rounded">{guidanceResult.urgent_care_guidance}</p>
-            )}
-            <p>
-              <strong>Recommended Department:</strong> {guidanceResult.recommended_department?.name}
-            </p>
-          </div>
-        )}
+    </header>
+    <DashboardMessage {...feedback} />
+    {directoryError && <div className="space-y-2"><DashboardMessage error={directoryError} /><button className="btn-secondary" onClick={() => setRevision(value => value + 1)}>Retry directory</button></div>}
+    {!directory && !directoryError && <LoadingPanel>Loading hospital information…</LoadingPanel>}
+    {report && <section aria-labelledby="hub-analytics" className="space-y-3">
+      <h2 id="hub-analytics">Hospital Analytics Overview</h2>
+      <DashboardStats items={[
+        ['Appointments', report.appointments.total],
+        ['Average wait', report.metrics.measured_waits ? report.metrics.average_waiting_time_mins + ' min' : null],
+        ['Cancellation rate', report.metrics.cancellation_rate_percent + '%'],
+        ['Recovered slots', report.metrics.recovered_cancelled_slots],
+        ['No-show rate', report.metrics.no_show_rate_percent + '%']
+      ]} />
+    </section>}
+    {directory && <section aria-labelledby="hub-hospitals" className="space-y-3">
+      <div className="page-heading compact-heading"><h2 id="hub-hospitals">Hospitals</h2>
+        {user.role === 'admin' && <Link className="btn-secondary" to="/admin/dashboard?view=resources">Manage hospitals &amp; departments</Link>}
       </div>
-
-      {/* Live OPD Queue Status */}
-      <div className="card">
-        <h2 className="text-lg font-bold text-gray-900 mb-4">🎫 Live OPD Queue Status (Anonymized)</h2>
-        <div className="flex flex-wrap gap-3 mb-4">
-          <select
-            className="input-field max-w-xs"
-            value={selectedDoctor}
-            onChange={(e) => setSelectedDoctor(e.target.value)}
-          >
-            {doctors.map((d) => (
-              <option key={d.profile_id} value={d.profile_id}>
-                {d.name} ({d.department_name || d.specialization})
-              </option>
-            ))}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {directory.hospitals.map(hospital => <article className="card hub-hospital" key={hospital.id}>
+          <h3>{hospital.name}</h3>
+          <p>{hospital.address}</p>
+          <p>{hospital.open_time}–{hospital.close_time} IST</p>
+          <span className={hospital.is_active ? 'badge-confirmed' : 'badge-cancelled'}>{hospital.is_active ? 'Active' : 'Inactive'}</span>
+        </article>)}
+      </div>
+      {user.role === 'staff' && scoped && <StaffHospitalSettings hospitalId={user.hospital_id} departments={directory.departments} doctors={directory.doctors} />}
+    </section>}
+    <div className="grid gap-5 lg:grid-cols-2">
+      <section className="card space-y-4" aria-labelledby="hub-queue">
+        <h2 id="hub-queue">Live OPD queue</h2>
+        <label className="field-label">Doctor
+          <select className="input-field" disabled={loadingQueue || !directory?.doctors.length} value={selected}
+            onChange={event => { setSelected(event.target.value); setSnapshot(null); setQueueError(''); }}>
+            {!directory?.doctors.length && <option value="">No doctors available</option>}
+            {directory?.doctors.map(doctor => <option key={doctor.profile_id} value={doctor.profile_id}>{doctor.name} ({doctor.department_name || doctor.specialization})</option>)}
           </select>
-          <button onClick={fetchLiveQueue} className="btn-primary">Refresh Queue</button>
-        </div>
-        {liveQueue && (
-          <div className="p-4 bg-gray-50 rounded-lg text-sm space-y-2">
-            <p><strong>Doctor:</strong> {liveQueue.doctor_name} | <strong>Date:</strong> {liveQueue.queue_date}</p>
-            <p>
-              <strong>Currently Serving Token:</strong> {liveQueue.currently_serving_token || 'None yet'} |{' '}
-              <strong>Waiting Patients:</strong> {liveQueue.waiting_count} |{' '}
-              <strong>Routine queue paused:</strong> {liveQueue.queue_paused ? 'Yes' : 'No'}
-            </p>
-            {liveQueue.my_status && (
-              <p className="text-medical-700 font-semibold">
-                Your Token: {liveQueue.my_status.token_number} · Ahead: {liveQueue.my_status.patients_ahead} · Est. Wait: {liveQueue.my_status.estimated_wait_mins} mins
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Patient Waitlist & Reschedule Offers */}
-      {user?.role === 'patient' && (waitlist.length > 0 || reschedules.length > 0) && (
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="card">
-            <h2 className="text-lg font-bold text-gray-900 mb-3">⏳ Waiting List</h2>
-            {waitlist.map((w) => (
-              <div key={w.id} className="p-3 border rounded-lg mb-2 text-sm flex justify-between items-center">
-                <div>
-                  <p className="font-semibold">{w.doctor_name}</p>
-                  <p className="text-xs text-gray-500">{w.appointment_date} · {w.time_slot} · Status: {w.status}</p>
-                </div>
-                {w.status === 'OFFERED' && (
-                  <div className="flex gap-2">
-                    <button onClick={() => respondWaitlist(w.id, 'accept')} className="btn-primary text-xs py-1 px-2">Accept</button>
-                    <button onClick={() => respondWaitlist(w.id, 'reject')} className="btn-danger text-xs py-1 px-2">Reject</button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="card">
-            <h2 className="text-lg font-bold text-gray-900 mb-3">🔄 Reschedule Offers</h2>
-            {reschedules.map((r) => (
-              <div key={r.id} className="p-3 border rounded-lg mb-2 text-sm flex justify-between items-center">
-                <div>
-                  <p className="font-semibold">{r.suggested_doctor_name} ({r.offer_type})</p>
-                  <p className="text-xs text-gray-500">{r.suggested_date} · {r.suggested_time_slot} · {r.status}</p>
-                </div>
-                {r.status === 'PENDING' && (
-                  <div className="flex gap-2">
-                    <button onClick={() => respondReschedule(r.id, 'confirm')} className="btn-primary text-xs py-1 px-2">Confirm</button>
-                    <button onClick={() => respondReschedule(r.id, 'decline')} className="btn-danger text-xs py-1 px-2">Decline</button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Persistent Notifications */}
-      <div className="card">
-        <h2 className="text-lg font-bold text-gray-900 mb-3">🔔 Notifications ({notifications.length})</h2>
-        {notifications.length === 0 ? (
-          <p className="text-sm text-gray-400">No notifications yet.</p>
-        ) : (
-          <div className="space-y-2 max-h-72 overflow-y-auto">
-            {notifications.map((n) => (
-              <div key={n.id} className="p-3 bg-gray-50 rounded-lg text-sm">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-gray-800">{n.title}</span>
-                  <span className="text-xs text-gray-400">{n.language.toUpperCase()}</span>
-                </div>
-                <p className="text-gray-600 mt-1">{n.message}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+        </label>
+        <button type="button" onClick={fetchQueue} className="btn-primary" disabled={!selected || loadingQueue}>
+          {loadingQueue ? 'Refreshing…' : 'Refresh Queue'}
+        </button>
+        {loadingQueue && <LoadingPanel>Refreshing the queue…</LoadingPanel>}
+        {queueError && <DashboardMessage error={'Queue refresh failed. ' + queueError + (queue ? ' Displaying the last successful update.' : '')} />}
+        {queue && <div className="queue-summary" aria-live="polite">
+          <h3>{queue.doctor_name} · {queue.queue_date}</h3>
+          {queueError && <p className="status-warning">Last successful update</p>}
+          <p>Currently serving token <strong>{queue.currently_serving_token ?? 'None yet'}</strong> · {queue.waiting_count} waiting</p>
+          {queue.queue_paused && <p>Routine queue paused</p>}
+          {queue.my_status && <p>Your token <strong>{queue.my_status.token_number}</strong> · {queue.my_status.patients_ahead} ahead
+            {queue.my_status.estimated_wait_mins != null && ' · Estimated wait ' + queue.my_status.estimated_wait_mins + ' min'}</p>}
+        </div>}
+        {!queue && !queueError && !loadingQueue && <p className="text-sm text-gray-600">Choose a doctor and refresh to view their queue.</p>}
+      </section>
+      <section className="card space-y-4" aria-labelledby="hub-guidance">
+        <h2 id="hub-guidance">Department guidance</h2>
+        <form onSubmit={requestGuidance} className="space-y-3">
+          <label className="field-label">Reason for your visit
+            <input className="input-field" required maxLength={500} value={description} aria-describedby="guidance-help"
+              disabled={loadingGuidance} onChange={event => { setDescription(event.target.value); setGuidance(null); setGuidanceError(''); }} />
+          </label>
+          <p id="guidance-help" className="text-sm text-gray-600">This tool suggests a department for a routine outpatient visit. For medical advice, speak with a healthcare professional.</p>
+          <button className="btn-secondary" disabled={loadingGuidance || !description.trim()}>{loadingGuidance ? 'Checking…' : 'Get Guidance'}</button>
+        </form>
+        <DashboardMessage error={guidanceError} />
+        {guidance && <div className="queue-summary" role="status">
+          <p><strong>Recommended department</strong> {guidance.recommended_department?.name}</p>
+          {guidance.urgent_care_recommended && <p className="status-warning">{guidance.urgent_care_guidance}</p>}
+          <p>{guidance.disclaimer}</p>
+        </div>}
+      </section>
     </div>
-  );
+    {directory && <section className="card space-y-3" aria-labelledby="hub-notices">
+      <div className="page-heading compact-heading"><h2 id="hub-notices">Notifications ({directory.notifications.length})</h2>
+        {user.role === 'patient' && <div className="flex flex-wrap gap-3">
+          <Link className="text-link" to="/patient/dashboard?view=notifications">Manage notifications</Link>
+          <Link className="text-link" to="/patient/dashboard?view=offers">Waitlist &amp; rescheduling</Link>
+        </div>}
+      </div>
+      {!directory.notifications.length && <p className="text-sm text-gray-600">No notifications yet.</p>}
+      <ul className="record-list">{directory.notifications.map(item => <li key={item.id} lang={item.language === 'ta' ? 'ta' : 'en'}>
+        <h3>{item.title}</h3><p>{item.message}</p>
+      </li>)}</ul>
+    </section>}
+  </div>;
 }

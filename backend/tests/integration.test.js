@@ -1,71 +1,18 @@
-const { describe, it, before, after } = require('node:test');
+const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const { createHmac, randomBytes } = require('node:crypto');
-const path = require('node:path');
-const os = require('node:os');
-const http = require('node:http');
-const { Duplex } = require('node:stream');
 
 process.env.NODE_ENV = 'test';
 process.env.OTP_PROVIDER = 'mock';
 process.env.PAYMENT_WEBHOOK_SECRET = randomBytes(32).toString('hex');
 process.env.DISABLE_RATE_LIMIT = 'true';
 
-const { createApp } = require('../server');
-const { getDB, closeDB } = require('../db/database');
+const { startIsolatedApp, signToken, nextWeekday } = require('./helpers/testEnv');
+const { getDB } = require('../db/database');
 const { processDueJobs, recoverInterruptedJobs, enqueueJob } = require('../services/jobProcessor');
 const { addDaysToDateStr, getDayAbbrev, getHospitalTodayDateStr, timeStringToMinutes } = require('../utils/time');
 
-const testDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'caresync-integration-'));
-const TEST_DB = path.join(testDirectory, 'synthetic.db');
-
-let app;
-
-function request(method, urlPath, { token = null, body = null, headers = {} } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body ? Buffer.from(JSON.stringify(body), 'utf8') : null;
-    const socket = new Duplex({
-      read() {},
-      write(_chunk, _enc, cb) { cb(); }
-    });
-    socket.remoteAddress = '127.0.0.1';
-
-    const req = new http.IncomingMessage(socket);
-    req.method = method;
-    req.url = urlPath;
-    req.headers = {
-      host: 'localhost',
-      ...headers,
-      ...(payload ? { 'content-type': 'application/json', 'content-length': String(payload.length) } : {}),
-      ...(token ? { authorization: `Bearer ${token}` } : {})
-    };
-
-    const res = new http.ServerResponse(req);
-    const chunks = [];
-    const origWrite = res.write.bind(res);
-    const origEnd = res.end.bind(res);
-
-    res.write = (chunk, encoding, cb) => {
-      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
-      return origWrite(chunk, encoding, cb);
-    };
-    res.end = (chunk, encoding, cb) => {
-      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
-      const raw = Buffer.concat(chunks).toString('utf8');
-      let parsed = null;
-      try { parsed = JSON.parse(raw); } catch (_) { parsed = raw; }
-      resolve({ status: res.statusCode, data: parsed });
-      return origEnd(chunk, encoding, cb);
-    };
-
-    res.on('error', reject);
-    app(req, res);
-
-    if (payload) req.push(payload);
-    req.push(null);
-  });
-}
+let request;
 
 // Helper to find next weekday YYYY-MM-DD at least `minDaysAhead` from today
 function futureWeekday(minDaysAhead = 5) {
@@ -80,11 +27,10 @@ describe('CareSync Government Hospital Backend - End-to-End Scenarios', () => {
   let pat1Id, pat2Id, pat3Id;
   let doc1Id, doc2Id, genDocId, cardioDeptId, genMedDeptId;
 
-  before(async () => {
-    app = createApp({ dbPath: TEST_DB, startJobs: false });
+  beforeEach(async t => {
+    const env = await startIsolatedApp(t, 'caresync-integration-');
+    request = env.request;
     const bcrypt = require('bcryptjs');
-    const jwt = require('jsonwebtoken');
-    const { JWT_SECRET } = require('../middleware/auth');
     const { DEFAULT_SETTINGS } = require('../config/hospital');
 
     const db = getDB();
@@ -129,7 +75,7 @@ describe('CareSync Government Hospital Backend - End-to-End Scenarios', () => {
     // Lunch break 1:00 PM - 2:00 PM on doc1
     db.prepare("INSERT INTO doctor_breaks (doctor_id, day_of_week, start_time, end_time, label) VALUES (?, 'ALL', '13:00', '14:00', 'Lunch')").run(doc1Id);
 
-    const sign = (id, email, role) => jwt.sign({ id, email, role, name: email }, JWT_SECRET, { expiresIn: '2h' });
+    const sign = (id, email, role) => signToken(id, { email, role, name: email }, '2h');
     adminToken = sign(adminId, 'admin@test.gov.example.invalid', 'admin');
     staffToken = sign(staffId, 'staff@test.gov.example.invalid', 'staff');
     doc1Token = sign(uDoc1, 'doc1@test.gov.example.invalid', 'doctor');
@@ -140,10 +86,13 @@ describe('CareSync Government Hospital Backend - End-to-End Scenarios', () => {
     pat3Token = sign(pat3Id, 'p3@test.com.example.invalid', 'patient');
   });
 
-  after(() => {
-    closeDB();
-    fs.rmSync(testDirectory, { recursive: true, force: true });
-  });
+  async function bookConfirmedVisit() {
+    const result = await request('POST', '/api/appointments', {
+      token: pat1Token,
+      body: { doctor_id: doc1Id, appointment_date: futureWeekday(5), time_slot: '10:00 AM' }
+    });
+    assert.equal(result.status, 201);
+  }
 
   it('1. Prevents simultaneous double-booking and enforces break/holiday schedule validation', async () => {
     const targetDate = futureWeekday(5);
@@ -438,27 +387,34 @@ describe('CareSync Government Hospital Backend - End-to-End Scenarios', () => {
     assert.equal(updatedS2.delay_mins, 15); // 4:00 PM end + 45 = 4:45 PM -> 15 min delay from 4:30 PM
     assert.equal(updatedS2.overflow, true); // 4:45 + 30 = 5:15 PM > 5:00 PM closing!
 
-    // OPD Check-in + Emergency Insertion + Anonymized Live Queue
-    const todayStr = getHospitalTodayDateStr();
-    getDB().prepare("UPDATE doctor_profiles SET available_days = 'Sun,Mon,Tue,Wed,Thu,Fri,Sat' WHERE id = ?").run(doc1Id);
+    // OPD Check-in + Emergency Insertion + Anonymized Live Queue (deterministic Mon-Fri working day)
+    const opdDate = futureWeekday(1);
     const walkIn = await request('POST', '/api/queue/walk-in', {
       token: staffToken,
-      body: { doctor_id: doc1Id, patient_id: pat1Id, queue_date: todayStr }
+      body: { doctor_id: doc1Id, patient_id: pat1Id, queue_date: opdDate }
     });
     assert.equal(walkIn.status, 201);
 
     const emerg = await request('POST', '/api/queue/emergency', {
       token: staffToken,
-      body: { doctor_id: doc1Id, patient_id: pat3Id, queue_date: todayStr, pause_routine: true, reason: 'Clinician confirmed urgent priority' }
+      body: { doctor_id: doc1Id, patient_id: pat3Id, queue_date: opdDate, pause_routine: true, reason: 'Clinician confirmed urgent priority' }
     });
     assert.equal(emerg.status, 201);
     assert.equal(emerg.data.routine_paused, true);
 
     // Check anonymized live queue as Patient 1 -> MUST NOT contain Patient 3's name or confidential data
-    const liveQ = await request('GET', `/api/queue/live/${doc1Id}?date=${todayStr}`, { token: pat1Token });
+    const liveQ = await request('GET', `/api/queue/live/${doc1Id}?date=${opdDate}`, { token: pat1Token });
     assert.equal(liveQ.status, 200);
     assert.equal(liveQ.data.queue_paused, true);
     assert.equal(JSON.stringify(liveQ.data).includes('Patient Three'), false);
+
+    // Non-working-day booking (Sunday) must still be rejected
+    const sundayStr = nextWeekday('Sun', 1, opdDate);
+    const sundayBook = await request('POST', '/api/appointments', {
+      token: pat1Token,
+      body: { doctor_id: doc1Id, appointment_date: sundayStr, time_slot: '10:00 AM' }
+    });
+    assert.equal(sundayBook.status, 400);
 
     // Doctor Leave -> Creates reschedule offers -> Patient confirms explicitly
     const leaveDate = futureWeekday(16);
@@ -521,6 +477,7 @@ describe('CareSync Government Hospital Backend - End-to-End Scenarios', () => {
     assert.equal(guide.data.recommended_department.is_general_medicine, 1);
 
     // Doctor recommendation + history
+    await bookConfirmedVisit();
     const apptRow = db.prepare('SELECT id, patient_id FROM appointments WHERE doctor_id = ? LIMIT 1').get(doc1Id);
     const recRes = await request('POST', '/api/recommendations', {
       token: doc1Token,
@@ -572,6 +529,11 @@ describe('CareSync Government Hospital Backend - End-to-End Scenarios', () => {
     const jobAfter = db.prepare('SELECT status FROM background_jobs WHERE id = ?').get(jobId);
     assert.equal(jobAfter.status, 'COMPLETED');
 
+    db.prepare(`INSERT INTO waiting_list
+      (doctor_id, patient_id, appointment_date, time_slot, status, accepted_appointment_id)
+      SELECT doctor_id, patient_id, appointment_date, time_slot, 'ACCEPTED', id
+      FROM appointments WHERE id = ?`).run(apptRow.id);
+
     // Admin analytics & unauthorized check
     const patAnalytics = await request('GET', '/api/admin/analytics', { token: pat1Token });
     assert.equal(patAnalytics.status, 403);
@@ -584,6 +546,7 @@ describe('CareSync Government Hospital Backend - End-to-End Scenarios', () => {
 
   it('7. Preserves existing prescriptions API, staff-assisted registration, and API rate limiting', async () => {
     const db = getDB();
+    await bookConfirmedVisit();
     const doc1Appt = db.prepare("SELECT id FROM appointments WHERE doctor_id = ? AND status = 'confirmed' LIMIT 1").get(doc1Id);
     assert.ok(doc1Appt);
 

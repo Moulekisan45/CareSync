@@ -49,7 +49,7 @@ export default function DoctorClinicalForms({ action, visit, pending, save, clos
     }
   }
 
-  return <form onSubmit={submit} className="mt-3 space-y-3 rounded-lg bg-gray-50 p-3">
+  return <form onSubmit={submit} className="clinical-form mt-3 space-y-4 rounded-lg p-4">
     <h4 className="font-bold">{title}</h4>
     <DashboardMessage error={error} />
     {!ready && !error && <p role="status">Loading…</p>}
@@ -57,7 +57,7 @@ export default function DoctorClinicalForms({ action, visit, pending, save, clos
       {(action === 'prescription' || action === 'recommendation') &&
         (action === 'prescription' ? prescriptionFields : recommendationFields).map(([key, label]) =>
           <label className="block text-sm font-medium" key={key}>{label}
-            <textarea className="input-field mt-1" name={key} rows="2" defaultValue={recommendation?.[key] || ''}
+            <textarea className="input-field mt-1" name={key} rows="3" defaultValue={recommendation?.[key] || ''}
               required={action === 'prescription' && key !== 'notes'} />
           </label>)}
       {action === 'recommendation' && <label className="block text-sm font-medium">Follow-up interval in days

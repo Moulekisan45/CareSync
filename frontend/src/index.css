@@ -2,10 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-}
-
 @layer base {
   :where(a, button, input, select, textarea, summary):focus-visible {
     @apply outline outline-2 outline-offset-2 outline-teal-700;

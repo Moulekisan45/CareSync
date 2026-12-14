@@ -1,3 +1,5 @@
+import PatientQueue from '../components/PatientQueue';
+import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
@@ -5,7 +7,7 @@ import PaymentChoice from '../components/PaymentChoice';
 import PatientReferrals from './PatientReferrals';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
-import { getHospitalTodayDateStr } from '../utils/date';
+import { HOSPITAL_TIMEZONE, getHospitalTodayDateStr } from '../utils/date';
 
 const views = {
   appointments: { label: 'Appointments', endpoints: ['/appointments'] },
@@ -17,7 +19,7 @@ const views = {
 };
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
-const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
+const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: HOSPITAL_TIMEZONE });
 const statusText = value => value?.toLowerCase().replaceAll('_', ' ');
 const errorText = error => error.response?.data?.error || 'The request failed. Please try again.';
 
@@ -48,8 +50,18 @@ function Appointments({ appointments, run, pending }) {
     });
   }
   const today = getHospitalTodayDateStr();
-  const upcoming = appointments.filter(item => item.appointment_date >= today && ['pending', 'confirmed', 'checked_in', 'in_consultation'].includes(item.status));
-  const earlier = appointments.filter(item => !upcoming.includes(item));
+  const upcoming = [];
+  const earlier = [];
+  const clinics = new Set();
+  for (const item of appointments) {
+    if (item.appointment_date >= today && ['pending', 'confirmed', 'checked_in', 'in_consultation'].includes(item.status)) {
+      upcoming.push(item);
+      if (item.appointment_date === today) clinics.add(item.doctor_id);
+    } else {
+      earlier.push(item);
+    }
+  }
+  const clinicsToday = [...clinics];
 
   if (!appointments.length) return <p className="card text-gray-600">No appointments yet.</p>;
 
@@ -58,7 +70,7 @@ function Appointments({ appointments, run, pending }) {
     const request = item.cancellation_request_status;
     const open = action?.id === item.id;
     return (
-      <article id={'appointment-' + item.id} className="card space-y-3" key={item.id}>
+      <article id={'appointment-' + item.id} className="visit-card card space-y-3" key={item.id}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-semibold text-gray-900">{item.doctor_name}</h3>
           <StatusBadge status={item.status} />
@@ -113,9 +125,10 @@ function Appointments({ appointments, run, pending }) {
     <div className="space-y-6">
       <section className="space-y-3">
         <h2 className="text-xl font-bold text-gray-900">Upcoming visits</h2>
-        {upcoming.length ? [...upcoming].reverse().map(appointmentCard) : <p className="text-gray-600">No upcoming visits.</p>}
+        {clinicsToday.map(id => <PatientQueue key={id} doctorId={id} date={today} />)}
+        {upcoming.length ? <div className="appointment-grid">{[...upcoming].reverse().map(appointmentCard)}</div> : <p className="card text-gray-600">No upcoming visits.</p>}
       </section>
-      {earlier.length > 0 && <section className="space-y-3"><h2 className="text-xl font-bold text-gray-900">Appointment history</h2>{earlier.map(appointmentCard)}</section>}
+      {earlier.length > 0 && <section className="space-y-3"><h2 className="text-xl font-bold text-gray-900">Appointment history</h2><div className="appointment-grid">{earlier.map(appointmentCard)}</div></section>}
     </div>
   );
 }
@@ -275,6 +288,7 @@ function Notifications({ inbox, run, pending }) {
 }
 
 export default function PatientDashboard() {
+  const { user } = useAuth();
   const location = useLocation();
   const [params] = useSearchParams();
   const requested = params.get('view');
@@ -317,27 +331,27 @@ export default function PatientDashboard() {
   const feedback = message?.view === view ? message : { text: location.state?.message };
   const actions = { run, pending };
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Patient dashboard</h1>
-        <Link to="/doctors" className="btn-primary">Find doctors</Link>
-      </header>
-      <nav aria-label="Patient dashboard views" className="flex flex-wrap gap-2 border-b pb-3">
+    <Workspace title="Patient workspace" navigation={<nav aria-label="Patient dashboard views" className="flex flex-wrap gap-2 border-b pb-3">
         {Object.entries(views).map(([key, item]) => (
           <Link key={key} to={'/patient/dashboard?view=' + key} aria-current={view === key ? 'page' : undefined}
             className={view === key ? 'btn-primary text-sm' : 'btn-secondary text-sm'}>{item.label}</Link>
         ))}
-      </nav>
+      </nav>}>
+      <header className="page-heading">
+        <div><h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Patient dashboard</h1><p className="workspace-subtitle">Welcome, {user.name}</p></div>
+        <Link to="/doctors" className="btn-primary">Book a visit</Link>
+      </header>
+
       {feedback.text && <p role={feedback.error ? 'alert' : 'status'} className={'rounded-lg p-3 text-sm ' + (feedback.error ? 'bg-red-50 text-red-700' : 'bg-medical-50 text-medical-900')}>{feedback.text}</p>}
       {loadError?.view === view && <p role="alert" className="text-sm text-red-700">{loadError.text}{' '}
         <button className="underline" onClick={() => setRefresh(previous => previous + 1)}>Retry</button></p>}
-      {!data && loadError?.view !== view && <p role="status">Loading {views[view].label.toLowerCase()}…</p>}
+      {!data && loadError?.view !== view && <LoadingPanel>Loading {views[view].label.toLowerCase()}…</LoadingPanel>}
       {data && view === 'appointments' && <Appointments appointments={data[0].appointments} {...actions} />}
       {data && view === 'offers' && <Offers waitlist={data[0].waiting_list} reschedules={data[1]} sandboxOnline={data[2].sandbox_online} {...actions} />}
       {data && view === 'family' && <Family members={data[0].family_members} {...actions} />}
       {data && view === 'referrals' && <PatientReferrals referrals={data[0].referrals} recommendations={data[1].recommendations} />}
       {data && view === 'payments' && <Payments payments={data[0].payments} sandboxOnline={data[1].sandbox_online} {...actions} />}
       {data && view === 'notifications' && <Notifications inbox={data[0]} {...actions} />}
-    </div>
+    </Workspace>
   );
 }

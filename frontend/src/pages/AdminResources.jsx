@@ -1,3 +1,4 @@
+import ConfirmDialog from '../components/ConfirmDialog';
 import { useState } from 'react';
 import api from '../api/axios';
 import { DayOptions } from './AdminSchedule';
@@ -39,11 +40,22 @@ function HospitalEditor({ hospital, run, pending, close }) {
 }
 
 export default function AdminResources({ hospital, assigned, departments, global, run, pending }) {
+  const [disableTarget, setDisableTarget] = useState(null);
+  const changeDepartment = item => run(
+    () => api.post('/hospitals/' + hospital.id + '/departments', { department_id: item.id, is_active: !item.hospital_dept_active }),
+    'Hospital department updated.'
+  );
   const [creating, setCreating] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState('');
   const unassigned = departments.filter(item => !assigned.some(entry => entry.id === item.id));
   const selectedDepartment = departments.find(item => String(item.id) === editingDepartment);
   return <div className="grid gap-4 lg:grid-cols-2">
+    {disableTarget && <ConfirmDialog title="Disable hospital department" onClose={() => setDisableTarget(null)}>
+      <p className="mb-4">Disable {disableTarget.name} at {hospital.name}?</p>
+      <button type="button" className="btn-danger" disabled={pending} onClick={async () => {
+        if (await changeDepartment(disableTarget)) setDisableTarget(null);
+      }}>Confirm disable</button>
+    </ConfirmDialog>}
     <div className="space-y-4">
       {global && !creating && <button type="button" className="btn-secondary" onClick={() => setCreating(true)}>New hospital</button>}
       {creating && <HospitalEditor run={run} pending={pending} close={() => setCreating(false)} />}
@@ -55,10 +67,7 @@ export default function AdminResources({ hospital, assigned, departments, global
         {!assigned.length && <p className="text-sm text-gray-600">No departments assigned.</p>}
         {assigned.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
           <span>{item.name} · {item.hospital_dept_active ? 'Active' : 'Inactive'}</span>
-          <button type="button" className="btn-secondary text-sm" disabled={pending} onClick={() => run(
-            () => api.post('/hospitals/' + hospital.id + '/departments', { department_id: item.id, is_active: !item.hospital_dept_active }),
-            'Hospital department updated.'
-          )}>{item.hospital_dept_active ? 'Disable department' : 'Enable department'}</button>
+          <button type="button" className="btn-secondary text-sm" disabled={pending} onClick={() => item.hospital_dept_active ? setDisableTarget(item) : changeDepartment(item)}>{item.hospital_dept_active ? 'Disable department' : 'Enable department'}</button>
         </div>)}
         {unassigned.length > 0 && <form className="space-y-2 border-t pt-3" onSubmit={async event => {
           event.preventDefault();

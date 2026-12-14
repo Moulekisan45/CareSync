@@ -1,3 +1,5 @@
+import { lazy } from 'react';
+import { Toaster } from 'react-hot-toast';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
@@ -5,14 +7,15 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import DoctorsList from './pages/DoctorsList';
-import BookAppointment from './pages/BookAppointment';
-import PatientDashboard from './pages/PatientDashboard';
-import DoctorDashboard from './pages/DoctorDashboard';
-import AdminDashboard from './pages/AdminDashboard';
-import Prescriptions from './pages/Prescriptions';
-import StaffOpdDashboard from './pages/StaffOpdDashboard';
-import HospitalHub from './pages/HospitalHub';
+
+const DoctorsList = lazy(() => import('./pages/DoctorsList'));
+const BookAppointment = lazy(() => import('./pages/BookAppointment'));
+const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
+const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const Prescriptions = lazy(() => import('./pages/Prescriptions'));
+const StaffOpdDashboard = lazy(() => import('./pages/StaffOpdDashboard'));
+const HospitalHub = lazy(() => import('./pages/HospitalHub'));
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -29,6 +32,7 @@ export default function App() {
     <div className="min-h-screen bg-gray-50">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-[60] focus:rounded focus:bg-white focus:p-3">Skip to main content</a>
       <Navbar />
+      <Toaster position="bottom-center" toastOptions={{ duration: 3200, style: { color: "#123e3b", border: "1px solid #c8dbd3" } }} />
       <main id="main-content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />

@@ -1,9 +1,9 @@
+import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
-import { DashboardMessage, DashboardStats, DashboardTabs, dashboardError, statusLabel } from '../components/DashboardParts';
+import { DashboardMessage, DashboardStats, DashboardTabs, useDashboardAction, dashboardError, statusLabel } from '../components/DashboardParts';
 import { getHospitalTodayDateStr } from '../utils/date';
 import { filterClinicAppointments, meanConsultationMinutes } from '../utils/clinicalDashboard';
 import DoctorClinicalForms from './DoctorClinicalForms';
@@ -20,9 +20,7 @@ export default function DoctorDashboard() {
   const [filter, setFilter] = useState('all');
   const [snapshot, setSnapshot] = useState(null);
   const [form, setForm] = useState(null);
-  const [refresh, setRefresh] = useState(0);
-  const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState({});
+  const { feedback, setFeedback, refresh, setRefresh, pending, run: perform } = useDashboardAction();
   const [loadError, setLoadError] = useState(null);
   const doctor = user.profile;
 
@@ -57,23 +55,6 @@ export default function DoctorDashboard() {
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', load); };
   }, [date, doctor?.id, view, refresh]);
 
-  async function perform(work, message) {
-    if (pending) return false;
-    setPending(true);
-    setFeedback({});
-    try {
-      await work();
-      setRefresh(previous => previous + 1);
-      setFeedback({ message });
-      return true;
-    } catch (error) {
-      setFeedback({ error: dashboardError(error) });
-      return false;
-    } finally {
-      setPending(false);
-    }
-  }
-
   const results = snapshot?.view === view && snapshot.date === date ? snapshot.results : null;
   const error = loadError?.view === view && loadError.date === date ? loadError.message : null;
   const appointments = view === 'clinic' ? results?.[0].appointments || [] : [];
@@ -89,13 +70,13 @@ export default function DoctorDashboard() {
 
   function changeView(next) { setView(next); setForm(null); setFeedback({}); }
 
-  return <div className="mx-auto max-w-6xl space-y-5 px-4 py-8">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+  return <Workspace title="Clinical workspace" navigation={doctor && <DashboardTabs items={views} value={view} onChange={changeView} label="Doctor dashboard views" />}>
+    <header className="page-heading">
       <div><h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Doctor dashboard</h1><p className="text-sm text-gray-600">{user.name}</p></div>
-      <Link className="btn-secondary text-sm" to="/prescriptions">Prescriptions</Link>
+
     </header>
     {!doctor && <DashboardMessage error="No doctor profile is linked to your account." />}
-    {doctor && <DashboardTabs items={views} value={view} onChange={changeView} label="Doctor dashboard views" />}
+
     <DashboardMessage {...feedback} />
     {doctor && view === 'clinic' && <div className="flex flex-wrap items-end gap-3">
       <label className="block text-sm font-medium">Clinic date (IST)
@@ -104,7 +85,7 @@ export default function DoctorDashboard() {
       <button className="btn-secondary text-sm" type="button" onClick={() => setRefresh(previous => previous + 1)}>Refresh clinic</button>
     </div>}
     {error && <div className="space-y-2"><DashboardMessage error={error} /><button className="btn-secondary text-sm" onClick={() => setRefresh(previous => previous + 1)}>Retry</button></div>}
-    {doctor && !results && !error && <p role="status">Loading {view === 'clinic' ? 'daily clinic' : view}…</p>}
+    {doctor && !results && !error && <LoadingPanel>Loading {view === 'clinic' ? 'daily clinic' : view}…</LoadingPanel>}
     {view === 'clinic' && queue && <>
       <DashboardStats items={[
         ['Appointments', appointments.length], ['Pending and confirmed', totalWithStatus('confirmed') + totalWithStatus('pending')],
@@ -232,5 +213,5 @@ export default function DoctorDashboard() {
         <p className="capitalize">{item.from_doctor_id === doctor.id ? 'Sent' : 'Received'} · {statusLabel(item.status)}</p><p>{item.notes}</p>
       </article>)}
     </section>}
-  </div>;
+  </Workspace>;
 }

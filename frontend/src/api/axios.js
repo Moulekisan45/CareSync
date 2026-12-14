@@ -27,4 +27,9 @@ api.interceptors.response.use(
   }
 );
 
+export async function loadHospitals(hospitalId, options) {
+  const { data } = await api.get(hospitalId ? '/hospitals/' + hospitalId : '/hospitals', options);
+  return hospitalId ? [data.hospital] : data.hospitals;
+}
+
 export default api;

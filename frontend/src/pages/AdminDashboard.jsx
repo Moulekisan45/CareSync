@@ -1,8 +1,9 @@
+import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import api from '../api/axios';
+import { useSearchParams } from 'react-router-dom';
+import api, { loadHospitals } from '../api/axios';
 import { useAuth } from '../context/AuthContext';
-import { DashboardMessage, DashboardStats, DashboardTabs, dashboardError, statusLabel } from '../components/DashboardParts';
+import { DashboardMessage, DashboardStats, DashboardTabs, useDashboardAction, dashboardError, statusLabel } from '../components/DashboardParts';
 import { getHospitalTodayDateStr } from '../utils/date';
 import AdminAccounts, { DepartmentOptions } from './AdminAccounts';
 import AdminResources from './AdminResources';
@@ -12,16 +13,21 @@ const views = [['overview', 'Overview'], ['leave', 'Leave reviews'], ['accounts'
 
 function Counts({ title, entries, statuses = [] }) {
   const keys = [...new Set([...statuses, ...Object.keys(entries)])];
+  const chart = title === "Booking channels";
+  const max = Math.max(1, ...Object.values(entries));
   return <section className="card min-w-0 space-y-2">
     <h2 className="font-bold">{title}</h2>
-    {keys.length ? <dl className="space-y-1">{keys.map(key => <div className="flex justify-between gap-3 border-b py-1 text-sm" key={key}>
+    {keys.length ? <dl className="space-y-1">{keys.map(key => <div className="flex flex-wrap justify-between gap-2 border-b py-1 text-sm" key={key}>
       <dt className="capitalize">{statusLabel(key)}</dt><dd className="font-semibold">{entries[key] || 0}</dd>
+      {chart && <dd className="w-full"><progress className="workload-bar" value={entries[key] || 0} max={max} aria-label={statusLabel(key) + " bookings"} /></dd>}
     </div>)}</dl> : <p className="text-sm text-gray-600">No records match these filters.</p>}
   </section>;
 }
 
 function Overview({ report }) {
   const { appointments, metrics } = report;
+  const [measure,setMeasure] = useState("total");
+  const peak = Math.max(1,...report.department_workload.map(item=>item[measure]));
   return <>
     <DashboardStats items={[
       ['Total appointments', appointments.total], ['Completed', appointments.completed], ['Cancellations', appointments.cancelled],
@@ -38,14 +44,16 @@ function Overview({ report }) {
     <div className="grid gap-3 lg:grid-cols-2">
       <section className="card min-w-0 space-y-3"><h2 className="font-bold">Department workload</h2>
         {!report.department_workload.length && <p className="text-sm text-gray-600">No department activity matches these filters.</p>}
+        {report.department_workload.length > 0 && <label className="chart-filter">Show <select value={measure} onChange={event=>setMeasure(event.target.value)}><option value="total">Total appointments</option><option value="completed">Completed consultations</option></select></label>}
         {report.department_workload.map(item => <div className="flex flex-wrap justify-between gap-2 border-b py-1 text-sm" key={item.department_id ?? 'unassigned'}>
-          <span>{item.department_name}</span><span>{item.completed} completed · {item.total} total</span>
+          <span>{item.department_name}</span><span>{item.completed} completed · {item.total} total</span><progress className="workload-bar" value={item[measure]} max={peak} aria-label={item.department_name + ": " + item[measure] + " " + measure} />
         </div>)}
       </section>
       <section className="card min-w-0 space-y-3"><h2 className="font-bold">Doctor utilization · {report.reporting_date}</h2>
         {!report.doctor_utilization.length && <p className="text-sm text-gray-600">No active doctors match these filters.</p>}
         {report.doctor_utilization.map(item => <div className="border-b py-2 text-sm" key={item.doctor_id}>
           <div className="flex flex-wrap justify-between gap-2"><span className="font-semibold">{item.doctor_name}</span><span>{item.utilization_percent}%</span></div>
+          <meter className="load-meter" aria-label={item.doctor_name + " utilization"} min="0" max="100" value={item.utilization_percent} />
           <p className="text-gray-600">{item.department_name && item.department_name + ' · '}{item.active_bookings} of {item.daily_slot_capacity} slots used</p>
         </div>)}
       </section>
@@ -55,10 +63,15 @@ function Overview({ report }) {
 
 function Reviews({ requests, run, pending }) {
   const [impact, setImpact] = useState(null);
+  const [status, setStatus] = useState("");
+  const visible = requests.filter(item => !status || item.status === status);
   return <section className="space-y-3">
     <h2 className="text-lg font-bold">Doctor leave requests</h2>
-    {!requests.length && <p className="card text-gray-600">No leave requests at this hospital.</p>}
-    {requests.map(item => <article className="card min-w-0 space-y-2" key={item.id}>
+    <label className="field-label max-w-xs">Leave status<select className="input-field" value={status} onChange={event => setStatus(event.target.value)}>
+      <option value="">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option>
+    </select></label>
+    {!visible.length && <p className="card text-gray-600">No leave requests match this filter.</p>}
+    {visible.map(item => <article className="card min-w-0 space-y-2" key={item.id}>
       <div className="flex flex-wrap gap-2"><h3 className="font-semibold">{item.doctor_name}</h3><span className="badge-pending capitalize">{statusLabel(item.status)}</span></div>
       <p className="text-sm capitalize">{statusLabel(item.leave_type)} · {item.leave_date} to {item.end_date}</p>
       <p className="break-words text-sm">{item.reason}</p>
@@ -77,7 +90,7 @@ function Reviews({ requests, run, pending }) {
             }
           }}>{impact?.id === item.id ? 'Hide affected appointments' : 'Show affected appointments'}</button>}
         {impact?.id === item.id && <>
-          {impact.loading && <p role="status">Loading affected appointments…</p>}
+          {impact.loading && <LoadingPanel>Loading affected appointments…</LoadingPanel>}
           <DashboardMessage error={impact.error} />
           {impact.appointments && <ul className="space-y-1 text-sm">{impact.appointments.map(visit => <li key={visit.id}>
             Appointment #{visit.id} · {visit.appointment_date} {visit.time_slot} IST · {statusLabel(visit.status)} · {visit.offers} offers
@@ -108,7 +121,10 @@ function Reviews({ requests, run, pending }) {
 export default function AdminDashboard() {
   const { user } = useAuth();
   const global = user.hospital_id == null;
-  const [view, setView] = useState('overview');
+  const [params, setParams] = useSearchParams();
+  const requestedView = params.get('view');
+  const view = views.some(([key]) => key === requestedView) ? requestedView : 'overview';
+  const setView = next => setParams({ view: next }, { replace: true });
   const [hospital, setHospital] = useState(String(user.hospital_id || ''));
   const [date, setDate] = useState(getHospitalTodayDateStr);
   const [department, setDepartment] = useState('');
@@ -116,9 +132,7 @@ export default function AdminDashboard() {
   const [directoryError, setDirectoryError] = useState(null);
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [feedback, setFeedback] = useState({});
-  const [refresh, setRefresh] = useState(0);
-  const [pending, setPending] = useState(false);
+  const { feedback, setFeedback, refresh, setRefresh, pending, run } = useDashboardAction();
   const dataKey = [view, hospital, view === 'overview' ? date : '', view === 'overview' ? department : ''].join('/');
 
   useEffect(() => {
@@ -126,19 +140,19 @@ export default function AdminDashboard() {
     const options = { signal: controller.signal };
     setDirectoryError(null);
     Promise.all([
-      global ? api.get('/hospitals', options) : api.get('/hospitals/' + user.hospital_id, options),
+      loadHospitals(global ? null : user.hospital_id, options),
       api.get('/departments', options)
-    ]).then(([h, d]) => {
+    ]).then(([hospitals, d]) => {
       if (controller.signal.aborted) return;
-      const hospitals = global ? h.data.hospitals : [h.data.hospital];
       setDirectory({ hospitals, departments: d.data.departments });
       setHospital(previous => hospitals.some(item => String(item.id) === previous) ? previous : String(hospitals[0]?.id || ''));
     }).catch(error => { if (!controller.signal.aborted) setDirectoryError(dashboardError(error)); });
     return () => controller.abort();
   }, [user.hospital_id, global, refresh]);
 
+  const directoryReady = Boolean(directory);
   useEffect(() => {
-    if (!directory) return undefined;
+    if (!directoryReady) return undefined;
     const controller = new AbortController();
     const options = { signal: controller.signal };
     const endpoints = {
@@ -156,35 +170,18 @@ export default function AdminDashboard() {
       if (!controller.signal.aborted) setData({ key: dataKey, rows: responses.map(response => response.data) });
     }).catch(error => { if (!controller.signal.aborted) setLoadError({ key: dataKey, text: dashboardError(error) }); });
     return () => controller.abort();
-  }, [directory, view, hospital, date, department, dataKey, refresh]);
-
-  async function run(action, message) {
-    if (pending) return false;
-    setPending(true);
-    setFeedback({});
-    try {
-      const result = await action();
-      setFeedback({ message: message || result });
-      setRefresh(previous => previous + 1);
-      return true;
-    } catch (error) {
-      setFeedback({ error: dashboardError(error) });
-      return false;
-    } finally {
-      setPending(false);
-    }
-  }
+  }, [directoryReady, view, hospital, date, department, dataKey, refresh]);
 
   const dashboardLoadError = directoryError || (loadError?.key === dataKey ? loadError.text : null);
   const rows = data?.key === dataKey ? data.rows : null;
   const currentHospital = directory?.hospitals.find(item => String(item.id) === hospital);
   const activeDepartments = rows?.[1]?.departments || [];
-  return <div className="mx-auto max-w-6xl space-y-5 px-4 py-8">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+  return <Workspace title="Administration" navigation={<DashboardTabs items={views} value={view} onChange={next => { setFeedback({}); setView(next); }} label="Administrator dashboard views" />}>
+    <header className="page-heading">
       <div><h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Administrator dashboard</h1>{currentHospital && <p className="text-sm text-gray-600">{currentHospital.name}</p>}</div>
-      <Link to="/hub" className="btn-secondary text-sm">Hospital Hub</Link>
+
     </header>
-    <DashboardTabs items={views} value={view} onChange={next => { setFeedback({}); setView(next); }} label="Administrator dashboard views" />
+
     <DashboardMessage {...feedback} />
     <div className="flex flex-wrap items-end gap-3">
       {global && <label className="block text-sm font-medium">Hospital<select className="input-field mt-1" value={hospital} onChange={event => { setHospital(event.target.value); setDepartment(''); setFeedback({}); }}>
@@ -204,7 +201,7 @@ export default function AdminDashboard() {
       <DashboardMessage error={dashboardLoadError} />
       <button className="btn-secondary text-sm" onClick={() => setRefresh(previous => previous + 1)}>Retry</button>
     </>}
-    {(!directory || !rows) && !dashboardLoadError && <p role="status">Loading dashboard…</p>}
+    {(!directory || !rows) && !dashboardLoadError && <LoadingPanel>Loading dashboard…</LoadingPanel>}
     {rows && !currentHospital && view !== 'resources' && <p className="card text-gray-600">Choose or create a hospital to continue.</p>}
     {rows?.[0] && view === 'overview' && <Overview report={rows[0]} />}
     {rows?.[0] && view === 'leave' && <Reviews key={hospital} requests={rows[0].requests.filter(item => String(item.hospital_id) === hospital)} run={run} pending={pending} />}
@@ -213,5 +210,5 @@ export default function AdminDashboard() {
     {rows?.[0] && view === 'schedule' && <AdminSchedule key={hospital} hospital={hospital} departments={activeDepartments} accounts={rows[0].users}
       holidays={rows[2].holidays.filter(item => item.hospital_id == null || String(item.hospital_id) === hospital)} global={global} run={run} pending={pending} refresh={refresh} />}
     {rows && view === 'resources' && <AdminResources hospital={currentHospital} assigned={rows[0]?.departments || []} departments={directory.departments} global={global} run={run} pending={pending} />}
-  </div>;
+  </Workspace>;
 }

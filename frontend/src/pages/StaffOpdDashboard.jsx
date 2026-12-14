@@ -1,3 +1,5 @@
+import { DashboardStats } from '../components/DashboardParts';
+import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -171,10 +173,10 @@ export default function StaffOpdDashboard() {
   ) || [];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-      <header className="rounded-xl bg-medical-700 px-5 py-6 text-white sm:px-7">
+    <Workspace title="OPD operations" navigation={<nav aria-label="Staff dashboard views"><a href="#queue-selection">Queue selection</a>{departmentId && <><a href="#intake-heading">Patient intake</a><a href="#queue-heading">Live OPD queue</a></>}</nav>}>
+      <header className="staff-heading">
         <h1 className="text-2xl font-bold sm:text-3xl">Staff OPD dashboard</h1>
-        <p className="mt-1 text-medical-50">{hospital ? hospital.name : hospitalId ? 'Loading assigned hospital…' : 'No hospital assigned'}</p>
+        <p className="workspace-subtitle">{hospital ? hospital.name : hospitalId ? 'Loading assigned hospital…' : 'No hospital assigned'}</p>
       </header>
       {!hospitalId && <p role="alert" className="card text-red-700">Ask an administrator to assign your account to a hospital.</p>}
       {directoryError && (
@@ -184,7 +186,7 @@ export default function StaffOpdDashboard() {
       )}
       {directoryReady && (
         <>
-          <section className="card grid gap-4 sm:grid-cols-3" aria-label="Queue selection">
+          <section className="card grid gap-4 sm:grid-cols-3" id="queue-selection" aria-label="Queue selection">
             <label className="block text-sm font-semibold text-gray-700">
               Department
               <select className="input-field mt-1" value={departmentId} disabled={actionPending} onChange={event => {
@@ -218,38 +220,31 @@ export default function StaffOpdDashboard() {
           </section>
 
           {queue && (
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Daily OPD figures">
-              {[
+            <DashboardStats className="opd-stats grid grid-cols-2 gap-3 lg:grid-cols-5" label="Daily OPD figures" items={[
                 ['Daily capacity', schedule?.capacity?.max_daily_capacity ?? 0],
                 ['Open slots', Math.min(slots.length, schedule?.capacity?.remaining?.total ?? slots.length)],
                 ['Checked in', queue.stats.checked_in],
                 ['Waiting', queue.stats.waiting],
                 ['Completed consultations', queue.stats.completed]
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-gray-200 bg-white p-4">
-                  <p className="text-sm text-gray-600">{label}</p>
-                  <p className="text-2xl font-bold text-medical-800">{value}</p>
-                </div>
-              ))}
-            </section>
+            ]} />
           )}
 
           {departmentId && (
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
+            <div className="staff-desk">
               <StaffOpdIntake
                 key={departmentId + ':' + date}
                 doctorId={doctorId} departmentId={departmentId} hospitalId={hospitalId} date={date}
                 onAdmission={id => { if (String(id) !== doctorId) selectDoctor(id); refreshQueue(); }}
                 onChange={refreshQueue}
               />
-              <section className="card min-w-0 space-y-5" aria-labelledby="queue-heading">
+              <section className="card min-w-0 space-y-5 staff-live" aria-labelledby="queue-heading">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 id="queue-heading" className="text-lg font-bold text-gray-900">Live OPD queue</h2>
                   {doctorId && <button type="button" className="btn-secondary !px-3 !py-1.5 text-sm" onClick={refreshQueue}>Refresh</button>}
                 </div>
                 {queueError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{queueError}</p>}
                 {!doctorId && <p className="text-sm text-gray-600">Select a doctor to view their queue.</p>}
-                {doctorId && !queue && !queueError && <p role="status" className="text-sm text-gray-600">Loading the queue…</p>}
+                {doctorId && !queue && !queueError && <LoadingPanel>Loading the queue…</LoadingPanel>}
                 {queue && (
                   <>
                     <div className="rounded-lg bg-medical-50 p-4">
@@ -312,6 +307,6 @@ export default function StaffOpdDashboard() {
           )}
         </>
       )}
-    </div>
+    </Workspace>
   );
 }

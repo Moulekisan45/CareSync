@@ -121,11 +121,12 @@ export default function BookAppointment() {
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8">
       <Link to={referral ? '/patient/dashboard?view=referrals' : '/doctors'} className="text-sm font-semibold text-medical-700 underline">{referral ? 'Back to referrals' : 'Back to doctors'}</Link>
-      <header className="card">
+      <header className="card visit-card">
         <h1 className="text-2xl font-bold text-gray-900">Book with {doctor.name}</h1>
         <p className="mt-1 text-medical-700">{doctor.department_name || doctor.specialization}</p>
         {doctor.hospital_name && <p className="mt-1 text-sm text-gray-600">{doctor.hospital_name}</p>}
       </header>
+      <ol className="booking-progress" aria-label="Booking progress">{["Select doctor", "Choose time", "Confirm visit"].map((step,index)=><li key={step} aria-current={index === (selectedSlot ? 2 : 1) ? "step" : undefined}>{step}</li>)}</ol>
       <form onSubmit={submit} className="card space-y-5">
         <fieldset disabled={booking} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">

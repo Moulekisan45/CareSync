@@ -1,24 +1,19 @@
-import { Navigate } from 'react-router-dom';
+import { Suspense } from 'react';
+import { LoadingPanel } from './Workspace';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function ProtectedRoute({ children, role }) {
-  const { user, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
-      </div>
-    );
-  }
+  const location = useLocation();
+  const { user } = useAuth();
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ returnPath: location.pathname + location.search }} replace />;
   }
 
   if (role && user.role !== role) {
     return <Navigate to="/" replace />;
   }
 
-  return children;
+  return <Suspense fallback={<LoadingPanel />}>{children}</Suspense>;
 }

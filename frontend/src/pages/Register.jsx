@@ -1,3 +1,5 @@
+import PasswordField from '../components/PasswordField';
+import { BrandMark } from '../components/Brand';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -64,10 +66,10 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-8">
+    <div className="auth-layout">
       <div className="max-w-lg w-full">
         <div className="text-center mb-8">
-          <span className="text-5xl">🏥</span>
+          <BrandMark />
           <h1 className="text-3xl font-bold text-gray-900 mt-4">Create Patient Account</h1>
           <p className="text-gray-500 mt-2">Register as a patient on CareSync (staff and doctor accounts are provisioned by hospital administration)</p>
         </div>
@@ -80,22 +82,22 @@ export default function Register() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="register-name" className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-              <input id="register-name" name="name" className="input-field" placeholder="John Doe" value={form.name} onChange={handleChange} required />
+              <input autoComplete="name" id="register-name" name="name" className="input-field" placeholder="John Doe" value={form.name} onChange={handleChange} required />
             </div>
 
             <div>
               <label htmlFor="register-email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-              <input id="register-email" name="email" type="email" className="input-field" placeholder="you@example.com" value={form.email} onChange={handleChange} required />
+              <input autoComplete="email" id="register-email" name="email" type="email" className="input-field" placeholder="you@example.com" value={form.email} onChange={handleChange} required />
             </div>
 
             <div>
               <label htmlFor="register-password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-              <input id="register-password" name="password" type="password" className="input-field" placeholder="Min 6 characters" value={form.password} onChange={handleChange} required minLength={6} />
+              <PasswordField autoComplete="new-password" id="register-password" name="password" type="password" className="input-field" placeholder="Min 6 characters" value={form.password} onChange={handleChange} required minLength={6} />
             </div>
 
             <div>
               <label htmlFor="register-phone" className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-              <input id="register-phone" name="phone" type="tel" className="input-field" placeholder="9876543210" value={form.phone} onChange={handleChange} disabled={sending} />
+              <input autoComplete="tel" id="register-phone" name="phone" type="tel" className="input-field" placeholder="9876543210" value={form.phone} onChange={handleChange} disabled={sending} />
             </div>
 
             {otpAvailable && (
@@ -105,9 +107,9 @@ export default function Register() {
                   {sending ? 'Requesting code…' : otp ? 'Send a new code' : 'Verify phone with a code'}
                 </button>
                 {otp && <>
-                  <p className="text-sm text-gray-700" role="status">Code requested for {otp.masked_phone}.{otp.dev_otp && ' Test code: ' + otp.dev_otp}</p>
+                  <p className="text-sm text-gray-700" role="status">Code requested for {otp.masked_phone}.{otp.dev_otp && ' Demo only. Test code: ' + otp.dev_otp}</p>
                   <label className="block text-sm font-medium text-gray-700">Verification code
-                    <input name="otp_code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required className="input-field mt-1" value={form.otp_code} onChange={handleChange} />
+                    <input name="otp_code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required className="input-field mt-1" value={form.otp_code} onChange={handleChange} />
                   </label>
                 </>}
               </div>

@@ -1,3 +1,4 @@
+import { LoadingPanel } from '../components/Workspace';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
@@ -7,21 +8,24 @@ export default function Prescriptions() {
   const [prescriptions, setPrescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const [failure,setFailure] = useState(false);
+  const [attempt,setAttempt] = useState(0);
   useEffect(() => {
+    setLoading(true);
+    setFailure(false);
     api.get('/prescriptions')
       .then((res) => setPrescriptions(res.data.prescriptions))
-      .catch((err) => console.error('Error:', err))
+      .catch(() => setFailure(true))
       .finally(() => setLoading(false));
-  }, []);
+  }, [attempt]);
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-medical-600"></div>
-      </div>
+      <LoadingPanel>Loading prescriptions…</LoadingPanel>
     );
   }
 
+  if (failure) return <div className="card m-5" role="alert">Prescriptions could not be loaded. <button className="underline" onClick={()=>setAttempt(value=>value+1)}>Retry</button></div>;
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-2">
@@ -32,14 +36,14 @@ export default function Prescriptions() {
       </p>
 
       {prescriptions.length === 0 ? (
-        <div className="text-center py-16 text-gray-400">
-          <span className="text-6xl block mb-4">💊</span>
+        <div className="card text-gray-600">
+
           <p className="text-lg">No prescriptions yet.</p>
         </div>
       ) : (
         <div className="space-y-4">
           {prescriptions.map((rx) => (
-            <div key={rx.id} className="card">
+            <div key={rx.id} className="card visit-card">
               <div className="flex flex-col sm:flex-row justify-between gap-2 mb-4">
                 <div>
                   <h3 className="font-semibold text-gray-900 text-lg">
@@ -50,8 +54,8 @@ export default function Prescriptions() {
                   )}
                 </div>
                 <div className="text-sm text-gray-500">
-                  <span>📅 {rx.appointment_date}</span>
-                  <span className="ml-3">🕐 {rx.time_slot}</span>
+                  <span>{rx.appointment_date}</span>
+                  <span className="ml-3">{rx.time_slot}</span>
                 </div>
               </div>
 
