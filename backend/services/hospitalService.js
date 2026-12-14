@@ -7,24 +7,13 @@ const {
   intervalsOverlap,
   nowIso
 } = require('../utils/time');
+const {
+  findOverlappingBreak,
+  iterDailyTimeSlots,
+  computeWorkingSlotCapacity
+} = require('../utils/scheduling');
 
 const VALID_HOSPITAL_TYPES = ['DISTRICT_HOSPITAL', 'MEDICAL_COLLEGE'];
-
-function mergeIntervals(intervals) {
-  if (!intervals.length) return [];
-  const sorted = [...intervals].sort((a, b) => a[0] - b[0]);
-  const merged = [sorted[0]];
-  for (let i = 1; i < sorted.length; i++) {
-    const prev = merged[merged.length - 1];
-    const curr = sorted[i];
-    if (curr[0] <= prev[1]) {
-      prev[1] = Math.max(prev[1], curr[1]);
-    } else {
-      merged.push([...curr]);
-    }
-  }
-  return merged;
-}
 
 function listHospitals({ activeOnly = false, type = null } = {}) {
   const db = getDB();
@@ -200,21 +189,31 @@ function getHospitalScheduleWindow(db, doctor, day) {
 }
 
 function calculateDoctorDailyCapacity(db, doctor, dateStr, bookingHospitalId = null) {
+  return doctorDay(db, doctor, dateStr, bookingHospitalId).capacity;
+}
+
+function doctorDay(db, doctor, dateStr, bookingHospitalId = null) {
   const startMin = timeStringToMinutes(doctor.start_time);
   const endMin = timeStringToMinutes(doctor.end_time);
   const duration = Number(doctor.consultation_duration_mins) || getNumericSetting('default_consultation_duration_mins') || 30;
   const buffer = Number(doctor.buffer_mins) || 0;
 
-  if (startMin === null || endMin === null || endMin <= startMin || !doctor.is_active) {
+  function unavailable() {
     return {
-      available_working_minutes: 0,
-      consultation_duration_mins: duration,
-      buffer_mins: buffer,
-      max_daily_capacity: 0,
-      quotas: { configured: false, online: null, walkin: null, referral: null },
-      booked: { total: 0, online: 0, walkin: 0, referral: 0 },
-      remaining: { total: 0, online: 0, walkin: 0, referral: 0 }
+      capacity: {
+        available_working_minutes: 0,
+        consultation_duration_mins: duration,
+        buffer_mins: buffer,
+        max_daily_capacity: 0,
+        quotas: { configured: false, online: null, walkin: null, referral: null },
+        booked: { total: 0, online: 0, walkin: 0, referral: 0 },
+        remaining: { total: 0, online: 0, walkin: 0, referral: 0 }
+      }
     };
+  }
+
+  if (startMin === null || endMin === null || endMin <= startMin || !doctor.is_active) {
+    return unavailable();
   }
 
   const dayAbbrev = getDayAbbrev(dateStr);
@@ -237,15 +236,7 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr, bookingHospitalId = n
   `).get(doctor.id, dateStr, dateStr);
 
   if (!isWorkingDay || !window || holiday || leave) {
-    return {
-      available_working_minutes: 0,
-      consultation_duration_mins: duration,
-      buffer_mins: buffer,
-      max_daily_capacity: 0,
-      quotas: { configured: false, online: null, walkin: null, referral: null },
-      booked: { total: 0, online: 0, walkin: 0, referral: 0 },
-      remaining: { total: 0, online: 0, walkin: 0, referral: 0 }
-    };
+    return unavailable();
   }
 
   const breaks = db.prepare(`
@@ -253,36 +244,15 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr, bookingHospitalId = n
     WHERE doctor_id = ? AND (day_of_week = 'ALL' OR day_of_week LIKE ?)
   `).all(doctor.id, `%${dayAbbrev}%`);
 
-  const clampedBreakIntervals = [];
-  const usableStart = Math.max(startMin, window.start);
-  const usableEnd = Math.min(endMin, window.end);
-  for (const b of breaks) {
-    const bStart = timeStringToMinutes(b.start_time);
-    const bEnd = timeStringToMinutes(b.end_time);
-    if (bStart !== null && bEnd !== null && bEnd > bStart) {
-      const cStart = Math.max(usableStart, bStart);
-      const cEnd = Math.min(usableEnd, bEnd);
-      if (cEnd > cStart) clampedBreakIntervals.push([cStart, cEnd]);
-    }
-  }
-
-  const mergedBreaks = mergeIntervals(clampedBreakIntervals);
-  const breakMins = mergedBreaks.reduce((acc, [s, e]) => acc + (e - s), 0);
-  const availableWorkingMinutes = Math.max(0, (usableEnd - usableStart) - breakMins);
-
-  // Count actual schedulable slots avoiding breaks
-  let slotCount = 0;
-  for (let cur = startMin; cur + duration <= endMin; cur += duration + buffer) {
-    const slotEnd = cur + duration;
-    if (cur < usableStart || slotEnd > usableEnd) continue;
-    const onBreak = mergedBreaks.some(([bs, be]) => intervalsOverlap(cur, slotEnd, bs, be));
-    if (!onBreak) slotCount++;
-  }
-
-  const maxDailyCapacity = Math.min(
-    slotCount,
-    Math.floor(availableWorkingMinutes / (duration + buffer))
-  );
+  const { availableWorkingMinutes, maxDailyCapacity } = computeWorkingSlotCapacity({
+    startMin,
+    endMin,
+    windowStart: window.start,
+    windowEnd: window.end,
+    duration,
+    buffer,
+    breaks
+  });
 
   const hasQuotas =
     doctor.online_quota !== null && doctor.online_quota !== undefined ||
@@ -321,7 +291,7 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr, bookingHospitalId = n
     referral: hasQuotas ? Math.max(0, Math.min(remainingTotal, referralQuota - booked.referral)) : remainingTotal
   };
 
-  return {
+  const capacity = {
     available_working_minutes: availableWorkingMinutes,
     consultation_duration_mins: duration,
     buffer_mins: buffer,
@@ -335,6 +305,7 @@ function calculateDoctorDailyCapacity(db, doctor, dateStr, bookingHospitalId = n
     booked,
     remaining
   };
+  return { capacity, startMin, endMin, window, breaks };
 }
 
 /**
@@ -354,27 +325,13 @@ function validateDoctorQuotas({ startTime, endTime, consultationDurationMins, bu
   }
 
   const buffer = Number(bufferMins) || 0;
-  const clampedBreaks = [];
-  for (const b of breaks) {
-    const bs = timeStringToMinutes(b.start_time);
-    const be = timeStringToMinutes(b.end_time);
-    if (bs !== null && be !== null && be > bs) {
-      const cs = Math.max(startMin, bs);
-      const ce = Math.min(endMin, be);
-      if (ce > cs) clampedBreaks.push([cs, ce]);
-    }
-  }
-  const merged = mergeIntervals(clampedBreaks);
-  const breakMins = merged.reduce((acc, [s, e]) => acc + (e - s), 0);
-  const availableWorkingMinutes = Math.max(0, (endMin - startMin) - breakMins);
-
-  let slotCount = 0;
-  for (let cur = startMin; cur + duration <= endMin; cur += duration + buffer) {
-    const slotEnd = cur + duration;
-    const onBreak = merged.some(([bs, be]) => intervalsOverlap(cur, slotEnd, bs, be));
-    if (!onBreak) slotCount++;
-  }
-  const maxDailyCapacity = Math.min(slotCount, Math.floor(availableWorkingMinutes / (duration + buffer)));
+  const { availableWorkingMinutes, maxDailyCapacity } = computeWorkingSlotCapacity({
+    startMin,
+    endMin,
+    duration,
+    buffer,
+    breaks
+  });
 
   const hasAnyQuota =
     onlineQuota !== null && onlineQuota !== undefined ||
@@ -440,27 +397,17 @@ function autoAllocateDoctor(db, { hospitalId, departmentId, dateStr, timeSlot = 
     return { error: `No active doctors available in ${hospDept.department_name} at ${hospital.name}.`, statusCode: 404 };
   }
 
-  const dayAbbrev = getDayAbbrev(dateStr);
   const candidates = [];
 
   for (const doc of doctors) {
-    const cap = calculateDoctorDailyCapacity(db, doc, dateStr);
+    const { capacity: cap, startMin, endMin, window, breaks } = doctorDay(db, doc, dateStr);
     const channelKey = bookingType === 'WALK_IN' ? 'walkin' : bookingType === 'REFERRAL' ? 'referral' : 'online';
     const remainingForChannel = bookingType === 'EMERGENCY' ? cap.remaining.total : cap.remaining[channelKey];
 
     if (cap.max_daily_capacity <= 0 || remainingForChannel <= 0) continue;
 
-    const startMin = timeStringToMinutes(doc.start_time);
-    const endMin = timeStringToMinutes(doc.end_time);
     const duration = cap.consultation_duration_mins;
     const buffer = cap.buffer_mins;
-    const window = getHospitalScheduleWindow(db, doc, dayAbbrev);
-
-    const breaks = db.prepare(`
-      SELECT start_time, end_time FROM doctor_breaks
-      WHERE doctor_id = ? AND (day_of_week = 'ALL' OR day_of_week LIKE ?)
-    `).all(doc.id, `%${dayAbbrev}%`);
-
     const activeBookings = db.prepare(`
       SELECT start_minute, end_minute FROM appointments
       WHERE doctor_id = ? AND appointment_date = ? AND status NOT IN ('cancelled', 'rescheduled')
@@ -477,29 +424,26 @@ function autoAllocateDoctor(db, { hospitalId, departmentId, dateStr, timeSlot = 
       if (reqStart === null) continue;
       const reqEnd = reqStart + duration;
       if (reqStart < Math.max(startMin, window.start) || reqEnd > Math.min(endMin, window.end)) continue;
-      const hitsBreak = breaks.some((b) => {
-        const bs = timeStringToMinutes(b.start_time);
-        const be = timeStringToMinutes(b.end_time);
-        return bs !== null && be !== null && intervalsOverlap(reqStart, reqEnd, bs, be);
-      });
-      if (hitsBreak) continue;
+      if (findOverlappingBreak(breaks, reqStart, reqEnd)) continue;
       const overlaps = activeBookings.some((b) => intervalsOverlap(reqStart, reqEnd, b.start_minute, b.end_minute));
       const held = activeHolds.some((h) => h.time_slot === timeSlot);
       if (!overlaps && !held) chosenSlot = minutesToTime12(reqStart);
     } else {
-      for (let cur = startMin; cur + duration <= endMin; cur += duration + buffer) {
-        const slotEnd = cur + duration;
-        if (cur < window.start || slotEnd > window.end) continue;
-        const label = minutesToTime12(cur);
-        const hitsBreak = breaks.some((b) => {
-          const bs = timeStringToMinutes(b.start_time);
-          const be = timeStringToMinutes(b.end_time);
-          return bs !== null && be !== null && intervalsOverlap(cur, slotEnd, bs, be);
-        });
-        if (hitsBreak) continue;
-        const overlaps = activeBookings.some((b) => intervalsOverlap(cur, slotEnd, b.start_minute, b.end_minute));
+      for (const s of iterDailyTimeSlots({
+        startMin,
+        endMin,
+        windowStart: window.start,
+        windowEnd: window.end,
+        duration,
+        buffer,
+        breaks
+      })) {
+        if (s.on_break) continue;
+        const overlaps = activeBookings.some((b) => intervalsOverlap(s.start_minute, s.end_minute, b.start_minute, b.end_minute));
+        if (overlaps) continue;
+        const label = minutesToTime12(s.start_minute);
         const held = activeHolds.some((h) => h.time_slot === label);
-        if (!overlaps && !held) {
+        if (!held) {
           chosenSlot = label;
           break;
         }

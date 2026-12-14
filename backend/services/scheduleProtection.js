@@ -1,4 +1,5 @@
-const { getHospitalTodayDateStr, getDayAbbrev, timeStringToMinutes, intervalsOverlap } = require('../utils/time');
+const { getHospitalTodayDateStr, getDayAbbrev, timeStringToMinutes } = require('../utils/time');
+const { findOverlappingBreak } = require('../utils/scheduling');
 const { HttpError } = require('../middleware/errors');
 const { validateDoctorQuotas } = require('./hospitalService');
 
@@ -61,9 +62,9 @@ function assertDoctorScheduleSafe(db, previous, profile, { addedBreak = null } =
         endMinute - startMinute !== Number(profile.consultation_duration_mins))) {
       throw new HttpError(409, 'Schedule changes would invalidate an existing appointment.');
     }
-    if (addedBreak && relevantBreaks([addedBreak], day).some(item => intervalsOverlap(
-      startMinute, endMinute, timeStringToMinutes(item.start_time), timeStringToMinutes(item.end_time)
-    ))) throw new HttpError(409, 'The break overlaps an existing appointment.');
+    if (addedBreak && findOverlappingBreak(relevantBreaks([addedBreak], day), startMinute, endMinute)) {
+      throw new HttpError(409, 'The break overlaps an existing appointment.');
+    }
     const key = quotaKeys[item.booking_type];
     if (!hasQuotas || !key || (!changesTiming && !addedBreak && profile[key] === previous[key] &&
         Object.values(quotaKeys).some(item => previous[item] != null))) continue;

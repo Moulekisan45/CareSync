@@ -3,12 +3,12 @@ const { getNumericSetting } = require('../config/hospital');
 const {
   nowIso,
   timeStringToMinutes,
-  minutesToTime12,
   hospitalLocalToUtcDate,
   getDayAbbrev,
   intervalsOverlap
 } = require('../utils/time');
-const { enqueueJob, cancelJobsByDedupePrefix } = require('./jobProcessor');
+const { findOverlappingBreak, generateDailyTimeSlots } = require('../utils/scheduling');
+const { enqueueJob, cancelJobByDedupeKey } = require('./jobProcessor');
 const { calculateDoctorDailyCapacity, getHospitalScheduleWindow } = require('./hospitalService');
 
 function recordAppointmentStatusHistory(db, appointmentId, oldStatus, newStatus, changedBy = null, reason = null) {
@@ -119,38 +119,35 @@ function getDoctorScheduleForDate(doctorId, dateStr) {
     WHERE doctor_id = ? AND appointment_date = ? AND status = 'OFFERED' AND offer_expires_at > ?
   `).all(doctorId, dateStr, now);
 
-  const slots = [];
-  for (let cur = startMin; cur + duration <= endMin; cur += duration + buffer) {
-    const slotEnd = cur + duration;
-    if (cur < window.start || slotEnd > window.end) continue;
-    const slotLabel = minutesToTime12(cur);
+  const { slots: rawSlots } = generateDailyTimeSlots({
+    startMin,
+    endMin,
+    windowStart: window.start,
+    windowEnd: window.end,
+    duration,
+    buffer,
+    breaks
+  });
 
-    const onBreak = breaks.some((b) => {
-      const bStart = timeStringToMinutes(b.start_time);
-      const bEnd = timeStringToMinutes(b.end_time);
-      return bStart !== null && bEnd !== null && intervalsOverlap(cur, slotEnd, bStart, bEnd);
-    });
-
-    if (onBreak) {
-      slots.push({ time: slotLabel, available: false, reason: 'BREAK', waitlist_eligible: false });
-      continue;
+  const slots = rawSlots.map((s) => {
+    if (s.on_break) {
+      return { time: s.time, available: false, reason: 'BREAK', waitlist_eligible: false };
     }
-
     const overlapsBooking = activeBookings.some((b) =>
-      intervalsOverlap(cur, slotEnd, b.start_minute, b.end_minute)
+      intervalsOverlap(s.start_minute, s.end_minute, b.start_minute, b.end_minute)
     );
-    const hasHold = activeHolds.some((h) => h.time_slot === slotLabel);
+    const hasHold = activeHolds.some((h) => h.time_slot === s.time);
 
-    slots.push({
-      time: slotLabel,
-      start_minute: cur,
-      end_minute: slotEnd,
+    return {
+      time: s.time,
+      start_minute: s.start_minute,
+      end_minute: s.end_minute,
       duration_mins: duration,
       available: !overlapsBooking && !hasHold,
       reason: overlapsBooking ? 'BOOKED' : hasHold ? 'WAITLIST_HOLD' : null,
-      waitlist_eligible: activeBookings.some(booking => booking.time_slot === slotLabel)
-    });
-  }
+      waitlist_eligible: activeBookings.some((booking) => booking.time_slot === s.time)
+    };
+  });
 
   return {
     doctor_name: doctor.name,
@@ -234,11 +231,7 @@ function validateSlotForBooking(db, doctorId, dateStr, timeSlot, { bypassWaitlis
   }
 
   const breaks = getDoctorBreaksForDay(db, doctorId, dayAbbrev);
-  const hitsBreak = breaks.find((b) => {
-    const bStart = timeStringToMinutes(b.start_time);
-    const bEnd = timeStringToMinutes(b.end_time);
-    return bStart !== null && bEnd !== null && intervalsOverlap(slotStartMin, slotEndMin, bStart, bEnd);
-  });
+  const hitsBreak = findOverlappingBreak(breaks, slotStartMin, slotEndMin);
   if (hitsBreak) {
     return { valid: false, status: 400, error: `Requested slot overlaps scheduled break (${hitsBreak.label}).` };
   }
@@ -334,8 +327,8 @@ function scheduleAppointmentReminders(appointmentId, patientId, doctorName, date
 }
 
 function cancelAppointmentReminders(appointmentId) {
-  cancelJobsByDedupePrefix(`rem24:appt:${appointmentId}`);
-  cancelJobsByDedupePrefix(`rem2:appt:${appointmentId}`);
+  cancelJobByDedupeKey(`rem24:appt:${appointmentId}`);
+  cancelJobByDedupeKey(`rem2:appt:${appointmentId}`);
 }
 
 module.exports = {
