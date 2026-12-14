@@ -1,61 +1,20 @@
-const { describe, it, before, after } = require('node:test');
+const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const http = require('node:http');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-
-const { tmpdir } = require('node:os');
-const { mkdtempSync } = fs;
 process.env.NODE_ENV = 'test';
-const testDirectory = mkdtempSync(path.join(tmpdir(), 'caresync-phase1-'));
-const TEST_DB_PATH = path.join(testDirectory, 'caresync.db');
-const { createApp } = require('../server');
-const { getDB, closeDB } = require('../db/database');
-const { JWT_SECRET } = require('../middleware/auth');
-const { addDaysToDateStr, getDayAbbrev, getHospitalTodayDateStr } = require('../utils/time');
+const { startIsolatedApp, signToken, nextWeekday } = require('./helpers/testEnv');
+const { getDB } = require('../db/database');
+const { addDaysToDateStr } = require('../utils/time');
 
-const today = getHospitalTodayDateStr();
-let monday = addDaysToDateStr(today, 1);
-while (getDayAbbrev(monday) !== 'Mon') monday = addDaysToDateStr(monday, 1);
+const monday = nextWeekday();
 const tuesday = addDaysToDateStr(monday, 1);
 const wednesday = addDaysToDateStr(monday, 2);
 const thursday = addDaysToDateStr(monday, 3);
 
-let server;
-let baseUrl;
-
-function request(method, urlPath, { token = null, body = null } = {}) {
-  return new Promise((resolve, reject) => {
-    const url = new URL(urlPath, baseUrl);
-    const payload = body ? JSON.stringify(body) : null;
-    const req = http.request(url, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {})
-      }
-    }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => { data += chunk; });
-      res.on('end', () => {
-        try {
-          resolve({ status: res.statusCode, data: data ? JSON.parse(data) : {} });
-        } catch {
-          resolve({ status: res.statusCode, data });
-        }
-      });
-    });
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
+let request;
 
 function sign(id, email, role, hospitalId = null) {
-  return jwt.sign({ id, name: email, email, role, hospital_id: hospitalId }, JWT_SECRET, { expiresIn: '1h' });
+  return signToken(id, { name: email, email, role, hospital_id: hospitalId });
 }
 
 describe('CareSync Phase 1 - Government Hospital Architecture Acceptance Tests', () => {
@@ -64,17 +23,10 @@ describe('CareSync Phase 1 - Government Hospital Architecture Acceptance Tests',
   let dGenMedId, dCardioId, dNeuroId;
   let docGen1Id, docGen2Id, docCardioId;
 
-  before(async () => {
-
-    const app = createApp({ dbPath: TEST_DB_PATH, startJobs: false });
-    await new Promise((resolve) => {
-      server = app.listen(0, '127.0.0.1', () => {
-        baseUrl = `http://127.0.0.1:${server.address().port}`;
-        resolve();
-      });
-    });
-
-    const db = getDB();
+  beforeEach(async t => {
+    const env = await startIsolatedApp(t, 'caresync-phase1-');
+    request = env.request;
+    const db = env.db;
     const hash = bcrypt.hashSync('pass1234', 10);
 
     // Create 2 hospitals (District & Medical College)
@@ -132,12 +84,6 @@ describe('CareSync Phase 1 - Government Hospital Architecture Acceptance Tests',
     doc1Token = sign(uDoc1, 'gen1@gov.in.example.invalid', 'doctor', h1Id);
     pat1Token = sign(p1Id, 'p1@test.com.example.invalid', 'patient', null);
     pat2Token = sign(p2Id, 'p2@test.com.example.invalid', 'patient', null);
-  });
-
-  after(async () => {
-    closeDB();
-    if (server) await new Promise((resolve) => server.close(resolve));
-    fs.rmSync(testDirectory, { recursive: true, force: true });
   });
 
   it('1. Hospital and department filtering (not every hospital has every specialist)', async () => {
@@ -267,6 +213,14 @@ describe('CareSync Phase 1 - Government Hospital Architecture Acceptance Tests',
     // 1) IST date addition must not shift backward due to UTC conversion
     assert.equal(addDaysToDateStr('2026-12-01', 1), '2026-12-02');
     assert.equal(addDaysToDateStr('2026-12-31', 1), '2027-01-01');
+
+    // Seed the two Tuesday visits and the other hospital independently of earlier tests.
+    const insert = db.prepare(`INSERT INTO appointments
+      (patient_id, doctor_id, hospital_id, department_id, appointment_date, time_slot, booking_type)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    insert.run(p1Id, docCardioId, h2Id, dCardioId, tuesday, '10:00 AM', 'ONLINE');
+    insert.run(p2Id, docCardioId, h2Id, dCardioId, tuesday, '10:30 AM', 'WALK_IN');
+    insert.run(p1Id, docGen1Id, h1Id, dGenMedId, monday, '9:00 AM', 'ONLINE');
 
     // 2) Analytics utilization accounts for breaks and matches reporting date
     db.prepare("INSERT INTO doctor_breaks (doctor_id, day_of_week, start_time, end_time, label) VALUES (?, 'ALL', '11:00', '11:30', 'Tea Break')").run(docCardioId);

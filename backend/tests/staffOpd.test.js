@@ -1,40 +1,25 @@
-const { describe, it, before, after, beforeEach } = require('node:test');
+const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtempSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const path = require('node:path');
 process.env.NODE_ENV = 'test';
 process.env.DISABLE_RATE_LIMIT = 'true';
 
-const jwt = require('jsonwebtoken');
-const { createApp } = require('../server');
-const { getDB, closeDB } = require('../db/database');
-const { JWT_SECRET } = require('../middleware/auth');
+const { startIsolatedApp, signToken } = require('./helpers/testEnv');
 const { addDaysToDateStr, getHospitalTodayDateStr } = require('../utils/time');
 
 describe('Phase 3 staff OPD desk', () => {
-  let directory, server, base, db, first, second, department;
+  let env, db, first, second, department;
   const date = getHospitalTodayDateStr();
   const nextDate = addDaysToDateStr(date, 1);
 
-  async function request(method, endpoint, actor, body) {
-    const response = await fetch(base + '/api' + endpoint, {
-      method,
-      headers: {
-        ...(actor && { Authorization: 'Bearer ' + actor.token }),
-        ...(body !== undefined && { 'Content-Type': 'application/json' })
-      },
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-    return { status: response.status, data: await response.json() };
-  }
+  const request = (method, endpoint, actor, body) =>
+    env.request(method, endpoint, { token: actor?.token, body });
 
   function user(role, suffix, hospital = null) {
     const uid = role === 'patient' ? 'OPD-PATIENT-' + suffix : null;
     const id = Number(db.prepare(`
       INSERT INTO users (name, email, password_hash, role, hospital_id, patient_uid) VALUES (?, ?, ?, ?, ?, ?)
     `).run('Synthetic ' + suffix, role + '-' + suffix + '@example.invalid', 'synthetic-fixture-hash', role, hospital, uid).lastInsertRowid);
-    return { id, uid, token: jwt.sign({ id }, JWT_SECRET, { expiresIn: '1h' }) };
+    return { id, uid, token: signToken(id) };
   }
 
   function hospital(suffix) {
@@ -74,29 +59,12 @@ describe('Phase 3 staff OPD desk', () => {
     return '/queue/doctor/' + doctorId + '?date=' + day + '&include_schedule=true';
   }
 
-  before(async () => {
-    directory = mkdtempSync(path.join(tmpdir(), 'caresync-opd-'));
-    const app = createApp({ dbPath: path.join(directory, 'server.db') });
-    await new Promise((resolve, reject) => {
-      server = app.listen(0, '127.0.0.1', resolve);
-      server.on('error', reject);
-    });
-    base = 'http://127.0.0.1:' + server.address().port;
-  });
-
-  let testNumber = 0;
-  beforeEach(() => {
-    createApp({ dbPath: path.join(directory, 'case-' + ++testNumber + '.db') });
-    db = getDB();
+  beforeEach(async t => {
+    env = await startIsolatedApp(t, 'caresync-opd-');
+    db = env.db;
     department = db.prepare("SELECT id FROM departments WHERE code = 'GENMED'").get().id;
     first = hospital('OPD-A');
     second = hospital('OPD-B');
-  });
-
-  after(async () => {
-    if (server) await new Promise(resolve => server.close(resolve));
-    closeDB();
-    if (directory) rmSync(directory, { recursive: true, force: true });
   });
 
   it('registers a patient locally and uses existing workload and quota logic for walk-ins', async () => {

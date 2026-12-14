@@ -1,12 +1,9 @@
-const { describe, it, before, after, beforeEach } = require('node:test');
+const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 process.env.NODE_ENV = 'test';
 process.env.DISABLE_RATE_LIMIT = 'true';
-const { createApp } = require('../server');
-const { getDB, closeDB } = require('../db/database');
-const { JWT_SECRET } = require('../middleware/auth');
+const { startIsolatedApp, signToken } = require('./helpers/testEnv');
 const { addDaysToDateStr, getHospitalTodayDateStr, getDayAbbrev } = require('../utils/time');
 
 const today = getHospitalTodayDateStr();
@@ -16,7 +13,7 @@ const password = 'Synthetic credential only 2026';
 const hash = bcrypt.hashSync(password, 4);
 
 describe('Phase 5 clinical administration', () => {
-  let db, server, origin, left, right, global, owner, otherPatient, department, alternate;
+  let env, db, left, right, global, owner, otherPatient, department, alternate;
 
   function user(role, suffix, hospitalId = null, departmentId = null) {
     const email = suffix + '@example.invalid';
@@ -24,7 +21,7 @@ describe('Phase 5 clinical administration', () => {
       INSERT INTO users (name, email, password_hash, role, hospital_id, department_id, patient_uid)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run('Synthetic ' + suffix, email, hash, role, hospitalId, departmentId, role === 'patient' ? 'TEST-' + suffix : null).lastInsertRowid);
-    return { id, email, token: jwt.sign({ id }, JWT_SECRET, { expiresIn: '1h' }) };
+    return { id, email, token: signToken(id) };
   }
 
   function doctor(hospital, dept, suffix, online = 3, referrals = 1) {
@@ -54,26 +51,12 @@ describe('Phase 5 clinical administration', () => {
     `).run(patient.id, clinician.id, clinician.hospital, clinician.dept, date, time, minute, minute + 30, status, channel).lastInsertRowid);
   }
 
-  async function request(method, path, actor, body) {
-    const response = await fetch(origin + '/api' + path, {
-      method, headers: { ...(actor && { Authorization: 'Bearer ' + actor.token }),
-        ...(body !== undefined && { 'Content-Type': 'application/json' }) },
-      body: JSON.stringify(body)
-    });
-    const data = await response.json();
-    return { status: response.status, data };
-  }
+  const request = (method, path, actor, body) =>
+    env.request(method, path, { token: actor?.token, body });
 
-  before(async () => {
-    server = createApp({ dbPath: ':memory:' }).listen(0, '127.0.0.1');
-    await new Promise((resolve, reject) => { server.once('listening',resolve); server.once('error',reject); });
-    origin = 'http://127.0.0.1:' + server.address().port;
-  });
-
-  beforeEach(() => {
-    closeDB();
-    createApp({ dbPath: ':memory:' });
-    db = getDB();
+  beforeEach(async t => {
+    env = await startIsolatedApp(t, 'caresync-phase5-', { memory: true });
+    db = env.db;
     department = db.prepare("SELECT id FROM departments WHERE code = 'GENMED'").get().id;
     alternate = Number(db.prepare("INSERT INTO departments (code,name) VALUES ('P5','Synthetic Specialty')").run().lastInsertRowid);
     left = hospital('A', department);
@@ -81,11 +64,6 @@ describe('Phase 5 clinical administration', () => {
     global = user('admin', 'global-admin');
     owner = user('patient', 'owner');
     otherPatient = user('patient', 'other');
-  });
-
-  after(async () => {
-    await new Promise(resolve => server.close(resolve));
-    closeDB();
   });
 
   it('signs in the doctor, scopes dated appointments, and shares consultation completion and prescriptions with the staff desk', async () => {
