@@ -14,6 +14,7 @@ Phases 1–5 are implemented. CareSync uses React, Vite and Tailwind CSS with an
 | OPD and leave | Staff and hospital administrators are scoped to their hospital. Doctors manage their own queue and leave. Patients check in to their own appointments and see an anonymized live queue. Internal leave records are limited to the doctor and authorized hospital personnel or global administrators. |
 | Payments | Patients see their own payments. Counter confirmation and receipts require hospital or owner access. The sandbox webhook authenticates the request body before processing it, and retries are checked against their payment and event. Sandbox order creation, callbacks and client confirmation are disabled in production. Free and counter payments remain supported. |
 | Cancellation and analytics | Cancellation review is limited to the appointment hospital. Approval updates the request and appointment atomically. Analytics scope all appointment, queue, waitlist, utilization and payment figures to the assigned hospital. Global admins retain system-wide access. |
+| Public doctor responses | List and detail responses omit private email, phone and account identifiers. Booking profile identifiers remain available. |
 | HTTP | Security headers apply to the API and served frontend. API responses use `Cache-Control: no-store`. Error middleware returns JSON without internal details. |
 | Scheduling | Weekday calculation uses the calendar date independently of the server time zone. |
 
@@ -59,10 +60,11 @@ Migration `008_clinical_administration` adds account activation, department assi
 
 ## Release verification
 
-- 39 backend tests and three frontend unit tests passed. The four-role Edge suite and Vite production build passed.
+- 46 backend tests and three frontend unit tests passed. The four-role Chromium suite and Vite production build passed.
 - A synthetic legacy database upgraded through all eight migrations. Repeat initialization, restored WAL snapshot, integrity and foreign-key checks passed.
 - A production-mode loopback rehearsal verified health, frontend serving, strong JWT startup configuration and unavailable mock providers.
 - See the [API reference](docs/API_DOCUMENTATION.md), [test commands and results](docs/TESTING.md), and [final release report](FINAL_PROJECT_REPORT.md).
+- The scheduling regression suite now covers exact reminder cancellation for overlapping numeric IDs. Queue and appointment no-show paths still differ in penalty and waitlist handling. Review intended policy before changing either.
 
 ## Remaining work and operational limits
 

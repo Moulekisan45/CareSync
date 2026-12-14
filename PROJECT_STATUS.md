@@ -2,7 +2,8 @@
 
 Release verification covers all six development phases. Four role-specific workspaces share the Express API and SQLite data model.
 
-- **Verified baseline.** The staged release snapshot passed 39 backend tests, three frontend unit tests, the four-role Edge suite and the production build. Isolated migration, WAL recovery and integrity checks passed.
+- **Verified baseline.** The isolated release snapshot passed 46 backend tests, three frontend unit tests, the four-role Chromium suite and the production build. Isolated migration, WAL recovery and integrity checks passed.
+- **Scheduling.** Slot generation and capacity share working-hour and break calculations. Exact reminder keys protect other appointments when one visit is cancelled.
 - **Demo scope.** Use a disposable database and synthetic accounts. Browser coverage includes patient booking, staff intake and doctor handoff, clinical workflows and administrator operations.
 - **Production scope.** Real OTP, SMS, email and online payments, deployment-specific security review, recovery drills and operational acceptance remain pending.
 

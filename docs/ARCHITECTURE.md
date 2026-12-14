@@ -27,7 +27,7 @@ flowchart TD
     G -->|Reject or expire| F
 ```
 
-Automatic allocation ranks eligible doctors by active booking count, remaining channel capacity, experience and stable ID. Only doctors with a valid slot and quota are candidates. Explicit bookings use the same validation. Waitlist offers temporarily hold a slot and their expiry is processed by a persistent job. Patients explicitly accept leave-related reschedule offers.
+Automatic allocation ranks eligible doctors by active booking count, remaining channel capacity, experience and stable ID. Allocation reuses the working window and break data already read for capacity, then scans each eligible doctor's slots until it finds the first bookable one. Only doctors with a valid slot and quota are candidates. Explicit bookings use the same validation. Waitlist offers temporarily hold a slot and their expiry is processed by a persistent job. Patients explicitly accept leave-related reschedule offers. Cancelling a visit completes its 24-hour and 2-hour reminder jobs by exact appointment key.
 
 ## OPD
 
@@ -43,3 +43,7 @@ flowchart LR
 Manual emergency priority comes from the clinical workflow. Routine queue pause leaves emergency calls eligible. Emergency tokens take precedence, followed by descending priority and arrival order. Queue reads exposed to patients omit other patients' identities.
 
 SQLite uses foreign keys, WAL, a busy timeout and `BEGIN IMMEDIATE`. Booking conflict checks, walk-in creation and token issuance, and call-next transitions operate inside write transactions. Unique active-slot and token indexes complement service checks. Keep one service instance per database.
+
+## Runtime boundaries
+
+React loads protected pages on demand after the role guard. Shared dashboard actions handle refresh and feedback. Patient queue data uses a separate privacy-filtered API. Public doctor responses expose scheduling profile identifiers and omit private contacts and account identifiers. Authenticated routes continue to enforce ownership and hospital scope. Express remains a modular monolith with one SQLite connection per process. The scheduling utility iterates aligned slots lazily while capacity and allocation share doctor hours and breaks. Writes still recheck constraints inside the booking transaction.

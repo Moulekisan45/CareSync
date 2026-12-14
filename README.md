@@ -2,6 +2,12 @@
 
 CareSync coordinates appointments and outpatient department (OPD) visits for district and medical college hospitals in India. It gives reception staff and clinicians a shared queue while helping patients find a clinic, book within available capacity and follow changes to their visit.
 
+CareSync is an academic and portfolio demonstration using synthetic records and mock integrations. Clinical deployment has not been validated. For a reproducible setup, see the [synthetic demo guide](docs/DEMO_GUIDE.md).
+
+## Problem and approach
+
+A hospital needs to admit walk-ins and honor online and referral bookings within the same clinic schedule. CareSync applies the same capacity rules across these channels and connects booking, check-in, consultation and follow-up.
+
 ## Workspaces
 
 | Role | What the workspace supports |
@@ -17,10 +23,11 @@ CareSync coordinates appointments and outpatient department (OPD) visits for dis
 - SQLite write transactions and a unique active-slot index prevent double-booking. Walk-in booking and token issuance share a transaction.
 - Online, walk-in and referral bookings share OPD capacity subject to configured quotas. Clinician-directed emergencies have priority, with audited queue controls.
 - The FIFO waitlist offers a timed hold to the oldest eligible entry. Persistent jobs handle expiry and advance the list.
-- JWT authentication reloads the current role and hospital assignment. Protected routes enforce hospital scope or ownership. Public queue views omit patient identities.
+- JWT authentication reloads the current role and hospital assignment. Protected routes enforce hospital scope or ownership. Public queue views omit patient identities. Public doctor listings and profiles omit private contact, account and authentication fields.
+- Appointment cancellation uses exact reminder keys for both reminder intervals, so it leaves other appointments' reminders intact.
 - Eight SQLite migrations support incremental upgrades. The regression suite checks legacy record preservation, WAL restoration and foreign-key integrity.
 
-React, Vite and Tailwind CSS power the frontend. Express serves the API and built frontend. SQLite runs through Node.js’s `node:sqlite` with WAL enabled. See the [architecture diagrams](docs/ARCHITECTURE.md) and [database schema](docs/DATABASE_SCHEMA.md).
+React, Vite and Tailwind CSS power the frontend. Express serves the API and built frontend. SQLite runs through Node.js’s `node:sqlite` with WAL enabled. Protected dashboards load on demand after the role guard. See the [architecture diagrams](docs/ARCHITECTURE.md) and [database schema](docs/DATABASE_SCHEMA.md).
 
 ## Run the local demo
 
@@ -31,7 +38,18 @@ npm.cmd ci --prefix backend
 npm.cmd ci --prefix frontend
 ```
 
-Follow the [synthetic demo guide](docs/DEMO_GUIDE.md) to seed a disposable database and start both services.
+In the backend terminal, configure and seed a disposable database.
+
+```powershell
+$env:NODE_ENV = 'development'
+$env:PORT = '5000'
+$env:CARESYNC_DB_PATH = Join-Path ([IO.Path]::GetTempPath()) ('caresync-demo-' + [guid]::NewGuid().ToString('N') + '.db')
+npm.cmd run seed --prefix backend
+if ($LASTEXITCODE -ne 0) { throw 'Synthetic seed failed' }
+npm.cmd start --prefix backend
+```
+
+From the repository root in a second terminal, run `npm.cmd run dev --prefix frontend` and open the URL that Vite prints. The demo guide has the synthetic accounts and walkthrough. The [deployment guide](docs/DEPLOYMENT.md) describes environment variables and a local production-mode rehearsal.
 
 ## Test
 
@@ -42,7 +60,9 @@ npm.cmd run build --prefix frontend
 npm.cmd run test:browser --prefix frontend
 ```
 
-The browser suite needs a local Chromium-based browser. See the [test commands and benchmark](docs/TESTING.md).
+The browser suite needs a local Chromium-based browser. The verified snapshot passed 46 backend tests, three frontend unit tests and the four-role browser suite.
+
+Run the local benchmark with `node backend/scripts/scheduling-benchmark.cjs`. It uses disposable in-memory SQLite workloads and reports median and p95 timings. See the [testing guide](docs/TESTING.md) for the workload and results.
 
 ## Release status
 
@@ -51,3 +71,7 @@ CareSync is ready for academic and portfolio demonstrations with synthetic data.
 - [API reference](docs/API_DOCUMENTATION.md) and [deployment guide](docs/DEPLOYMENT.md)
 - [Project audit](PROJECT_AUDIT.md), [status](PROJECT_STATUS.md), [changelog](CHANGELOG.md) and [roadmap](ROADMAP.md)
 - [Final project report](FINAL_PROJECT_REPORT.md)
+
+## Frontend design
+
+[Design system, workflow inventory and audit findings](docs/FRONTEND_DESIGN.md)
