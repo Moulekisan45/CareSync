@@ -32,14 +32,9 @@ router.post('/otp/request', otpLimiter, asyncRoute(async (req, res) => {
 
 // POST /api/auth/otp/verify
 router.post('/otp/verify', otpLimiter, (req, res) => {
-  try {
-    const result = verifyMobileOtp({ phone: req.body.phone, otp: req.body.otp, purpose: req.body.purpose || 'registration' });
-    if (result.error) return res.status(result.statusCode || 400).json({ error: result.error });
-    res.json({ message: 'OTP verified successfully.', ...result });
-  } catch (err) {
-    console.error('OTP verify error:', err);
-    res.status(500).json({ error: 'Internal server error.' });
-  }
+  const result = verifyMobileOtp({ phone: req.body.phone, otp: req.body.otp, purpose: req.body.purpose || 'registration' });
+  if (result.error) return res.status(result.statusCode || 400).json({ error: result.error });
+  res.json({ message: 'OTP verified successfully.', ...result });
 });
 
 // POST /api/auth/register (Public registration is strictly restricted to patient accounts)

@@ -1,6 +1,6 @@
 const express = require('express');
 const { getDB } = require('../db/database');
-const { authenticateToken, authorizeRole, hasAppointmentAccess } = require('../middleware/auth');
+const { authenticateToken, authorizeRole, hasAppointmentAccess, hasHospitalAccess, requireAccess } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const { recordAppointmentStatusHistory } = require('../services/schedulingService');
 const { advanceQueueStatus, getActiveConsultation, getQueuePause } = require('../services/opdQueueService');
@@ -73,34 +73,21 @@ router.get('/', authenticateToken, (req, res, next) => {
       `).all(profile.id, date, date);
     } else {
       // staff / admin view (scoped to hospital_id if assigned)
-      if (req.user.hospital_id) {
-        appointments = db.prepare(`
-          SELECT a.*, u.name as patient_name, u.patient_uid, du.name as doctor_name, dp.specialization,
-                 h.name as hospital_name, d.name as department_name
-          FROM appointments a
-          JOIN users u ON a.patient_id = u.id
-          JOIN doctor_profiles dp ON a.doctor_id = dp.id
-          JOIN users du ON dp.user_id = du.id
-          LEFT JOIN hospitals h ON a.hospital_id = h.id
-          LEFT JOIN departments d ON a.department_id = d.id
-          WHERE a.hospital_id = ?
-          ORDER BY a.appointment_date DESC, a.start_minute ASC
-          LIMIT 200
-        `).all(req.user.hospital_id);
-      } else {
-        appointments = db.prepare(`
-          SELECT a.*, u.name as patient_name, u.patient_uid, du.name as doctor_name, dp.specialization,
-                 h.name as hospital_name, d.name as department_name
-          FROM appointments a
-          JOIN users u ON a.patient_id = u.id
-          JOIN doctor_profiles dp ON a.doctor_id = dp.id
-          JOIN users du ON dp.user_id = du.id
-          LEFT JOIN hospitals h ON a.hospital_id = h.id
-          LEFT JOIN departments d ON a.department_id = d.id
-          ORDER BY a.appointment_date DESC, a.start_minute ASC
-          LIMIT 200
-        `).all();
-      }
+      const hospitalScope = req.user.hospital_id ?? null;
+      requireAccess(hasHospitalAccess(req.user, hospitalScope));
+      appointments = db.prepare(`
+        SELECT a.*, u.name as patient_name, u.patient_uid, du.name as doctor_name, dp.specialization,
+               h.name as hospital_name, d.name as department_name
+        FROM appointments a
+        JOIN users u ON a.patient_id = u.id
+        JOIN doctor_profiles dp ON a.doctor_id = dp.id
+        JOIN users du ON dp.user_id = du.id
+        LEFT JOIN hospitals h ON a.hospital_id = h.id
+        LEFT JOIN departments d ON a.department_id = d.id
+        WHERE (? IS NULL OR a.hospital_id = ?)
+        ORDER BY a.appointment_date DESC, a.start_minute ASC
+        LIMIT 200
+      `).all(hospitalScope, hospitalScope);
     }
 
     res.json({ appointments });

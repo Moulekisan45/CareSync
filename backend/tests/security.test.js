@@ -1,17 +1,12 @@
-const { describe, it, before, after } = require('node:test');
+const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtempSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { createHmac, randomBytes } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
 process.env.NODE_ENV = 'test';
 process.env.PAYMENT_WEBHOOK_SECRET = randomBytes(32).toString('hex');
-const jwt = require('jsonwebtoken');
-const { createApp } = require('../server');
-const { JWT_SECRET } = require('../middleware/auth');
-const { getDB, closeDB } = require('../db/database');
+const { startIsolatedApp, signToken } = require('./helpers/testEnv');
 const { calculateDoctorDailyCapacity } = require('../services/hospitalService');
 const { getDayAbbrev, getHospitalTodayDateStr } = require('../utils/time');
 
@@ -21,27 +16,17 @@ function signWebhook(body) {
 }
 
 describe('Phase 2 security regression', () => {
-  let directory, db, server, base, first, second, admin, localAdmin, unassigned;
+  let env, db, first, second, admin, localAdmin, unassigned;
   const day = getHospitalTodayDateStr();
 
-  async function request(method, pathname, token, body, headers = {}) {
-    const response = await fetch(base + '/api' + pathname, {
-      method,
-      headers: {
-        ...(token && { Authorization: 'Bearer ' + token }),
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
-        ...headers
-      },
-      body: typeof body === 'string' ? body : JSON.stringify(body)
-    });
-    return { status: response.status, data: await response.json(), headers: response.headers };
-  }
+  const request = (method, pathname, token, body, headers = {}) =>
+    env.request(method, pathname, { token, body, headers });
 
   function user(role, suffix, hospitalId = null) {
     const email = role + '-' + suffix + '@example.invalid';
     const id = Number(db.prepare('INSERT INTO users (name, email, password_hash, role, hospital_id) VALUES (?, ?, ?, ?, ?)')
       .run(role + ' ' + suffix, email, 'synthetic-test-hash', role, hospitalId).lastInsertRowid);
-    return { id, token: jwt.sign({ id }, JWT_SECRET, { expiresIn: '1h' }) };
+    return { id, token: signToken(id) };
   }
 
   function setupHospital(suffix, amount) {
@@ -74,26 +59,27 @@ describe('Phase 2 security regression', () => {
     return { hospital, doctor, patient, staff, doctorId, appointment, payment, cancellation, familyMember };
   }
 
-  before(async () => {
-    directory = mkdtempSync(path.join(tmpdir(), 'caresync-security-'));
-    const app = createApp({ dbPath: path.join(directory, 'isolated.db') });
-    db = getDB();
+  beforeEach(async t => {
+    env = await startIsolatedApp(t, 'caresync-security-');
+    db = env.db;
     first = setupHospital('A', 120);
     second = setupHospital('B', 740);
     admin = user('admin', 'global');
     localAdmin = user('admin', 'local', first.hospital);
     unassigned = user('staff', 'unassigned');
-    await new Promise((resolve, reject) => {
-      server = app.listen(0, '127.0.0.1', resolve);
-      server.on('error', reject);
-    });
-    base = 'http://127.0.0.1:' + server.address().port;
   });
 
-  after(async () => {
-    if (server) await new Promise(resolve => server.close(resolve));
-    closeDB();
-    if (directory) rmSync(directory, { recursive: true, force: true });
+  it('omits private contact and account fields from public doctor profiles', async () => {
+    const listing = await request('GET', '/doctors?specialization=Medicine');
+    const profile = await request('GET', '/doctors/' + first.doctorId);
+    assert.equal(listing.status, 200);
+    assert.equal(profile.status, 200);
+    assert.ok(listing.data.doctors.some(doctor => doctor.profile_id === first.doctorId));
+    for (const doctor of [...listing.data.doctors, profile.data.doctor]) {
+      assert.ok(doctor.name);
+      assert.ok(doctor.profile_id);
+      for (const field of ['email', 'phone', 'user_id', 'password_hash', 'phone_verified', 'session_version']) assert.equal(Object.hasOwn(doctor, field), false);
+    }
   });
 
   it('scopes OPD reads and writes while preserving check-in and emergency handling', async () => {
@@ -152,6 +138,13 @@ describe('Phase 2 security regression', () => {
     assert.ok(!JSON.stringify(publicSlots.data).includes(payload.reason));
   });
 
+  async function addSecondHospitalWalkIn() {
+    const result = await request('POST', '/queue/walk-in', second.staff.token, {
+      doctor_id: second.doctorId, patient_id: second.patient.id
+    });
+    assert.equal(result.status, 201);
+  }
+
   it('limits payment receipts, counter payments, cancellation reviews and analytics to the appropriate hospital', async () => {
     const receiptPath = '/payments/' + second.payment + '/receipt';
     for (const actor of [first.staff, first.patient, first.doctor, localAdmin]) {
@@ -175,6 +168,7 @@ describe('Phase 2 security regression', () => {
     assert.equal((await request('POST', '/appointments/' + second.appointment + '/no-show', first.doctor.token)).status, 403);
     assert.equal((await request('POST', '/admin/patients/' + second.patient.id + '/override-restriction', first.staff.token, { reason: 'Fixture' })).status, 403);
 
+    await addSecondHospitalWalkIn();
     const report = await request('GET', '/admin/analytics', first.staff.token);
     assert.equal(report.data.appointments.total, 1);
     assert.deepEqual(report.data.doctor_utilization.map(row => row.doctor_id), [first.doctorId]);
@@ -185,6 +179,13 @@ describe('Phase 2 security regression', () => {
   });
 
   it('keeps the original hospital on a queue entry and leave record after doctor reassignment', async () => {
+    await addSecondHospitalWalkIn();
+    const opened = await request('POST', '/leaves', second.doctor.token, {
+      doctor_id: second.doctorId, leave_date: day, reason: 'Synthetic internal reason'
+    });
+    assert.equal(opened.status, 201);
+    const approved = await request('PATCH', '/leave-requests/' + opened.data.request.id, admin.token, { decision: 'APPROVED' });
+    assert.equal(approved.status, 200);
     db.prepare('UPDATE doctor_profiles SET hospital_id = ? WHERE id = ?').run(first.hospital, second.doctorId);
     try {
       const queue = await request('GET', '/queue/doctor/' + second.doctorId, first.staff.token);
@@ -277,5 +278,87 @@ describe('Phase 2 security regression', () => {
     assert.equal(getDayAbbrev('2026-12-02'), 'Wed');
     const doctor = db.prepare('SELECT * FROM doctor_profiles WHERE id = ?').get(first.doctorId);
     assert.ok(calculateDoctorDailyCapacity(db, doctor, day, first.hospital).max_daily_capacity > 0);
+  });
+
+  it('enforces centralized hospital-scope authorization and centralized error responses', async () => {
+    const { handleError } = require('../middleware/errors');
+
+    const department = db.prepare("SELECT id FROM departments WHERE code = 'GENMED'").get().id;
+
+    // Cross-hospital staff/admin rejected on hospital department toggle & hospital update
+    assert.equal((await request('POST', `/hospitals/${second.hospital}/departments`, first.staff.token, {
+      department_id: department,
+      is_active: true
+    })).status, 403);
+    assert.equal((await request('PATCH', `/hospitals/${second.hospital}`, first.staff.token, {
+      name: 'Blocked Rename'
+    })).status, 403);
+
+    assert.equal((await request('PATCH', `/hospitals/${second.hospital}`, localAdmin.token, {
+      name: 'Blocked Rename'
+    })).status, 403);
+    assert.equal((await request('PATCH', `/hospitals/${second.hospital}`, admin.token, {
+      name: 'Synthetic Hospital B Updated'
+    })).status, 200);
+    assert.equal((await request('POST', `/hospitals/${first.hospital}/departments`, first.staff.token, {
+      department_id: department,
+      is_active: true
+    })).status, 201);
+    assert.equal((await request('GET', '/appointments', unassigned.token)).status, 403);
+
+    // Cross-hospital staff rejected on holidays, analytics, and users
+    assert.equal((await request('POST', '/admin/holidays', first.staff.token, {
+      holiday_date: '2026-12-25',
+      title: 'Cross Hospital Holiday',
+      hospital_id: second.hospital
+    })).status, 403);
+    assert.equal((await request('GET', `/admin/analytics?hospital_id=${second.hospital}`, first.staff.token)).status, 403);
+
+    // Prescriptions RBAC: unassigned staff denied (403); scoped staff sees only own hospital
+    assert.equal((await request('GET', '/prescriptions', unassigned.token)).status, 403);
+    const insertPrescription = db.prepare("INSERT INTO prescriptions (appointment_id, diagnosis, medicines) VALUES (?, 'Synthetic diagnosis', 'Synthetic treatment')");
+    insertPrescription.run(first.appointment);
+    insertPrescription.run(second.appointment);
+    const staffRx = await request('GET', '/prescriptions', first.staff.token);
+    assert.equal(staffRx.status, 200);
+    assert.deepEqual(staffRx.data.prescriptions.map(p => p.hospital_id), [first.hospital]);
+
+    // Hospital-scoped admin vs global admin & malformed hospital params
+    assert.equal((await request('GET', `/admin/users?hospital_id=${first.hospital}`, localAdmin.token)).status, 200);
+    assert.equal((await request('GET', `/admin/users?hospital_id=${second.hospital}`, localAdmin.token)).status, 403);
+    assert.equal((await request('GET', '/admin/users?hospital_id=abc', admin.token)).status, 400);
+    assert.equal((await request('GET', '/admin/users?hospital_id=0', admin.token)).status, 400);
+    assert.equal((await request('PATCH', '/hospitals/abc', admin.token, { name: 'Bad' })).status, 400);
+    assert.equal((await request('PATCH', '/hospitals/0', admin.token, { name: 'Bad' })).status, 400);
+
+    const scopedUsers = await request('GET', `/admin/users?hospital_id=${second.hospital}`, admin.token);
+    assert.equal(scopedUsers.status, 200);
+    assert.ok(scopedUsers.data.users.some(user => user.id === second.doctor.id && user.doctor_id === second.doctorId
+      && user.email === 'doctor-B@example.invalid'));
+
+    // Unauthorized patient & doctor access to admin/staff & cross-record endpoints
+    assert.equal((await request('GET', '/admin/users', first.patient.token)).status, 403);
+    assert.equal((await request('GET', '/admin/users', first.doctor.token)).status, 403);
+    assert.equal((await request('GET', '/appointments', first.patient.token)).data.appointments.every((a) => a.patient_id === first.patient.id), true);
+    assert.equal((await request('GET', '/appointments', first.doctor.token)).data.appointments.every((a) => a.doctor_id === first.doctorId), true);
+
+    // Duplicate department handled cleanly via HttpError(409)
+    const dupDept = await request('POST', '/admin/departments', admin.token, {
+      code: 'GENMED',
+      name: 'General Medicine'
+    });
+    assert.equal(dupDept.status, 409);
+
+    // Centralized error handler masks internal errors without stack traces
+    let statusSent = null;
+    let bodySent = null;
+    const mockRes = {
+      headersSent: false,
+      status(code) { statusSent = code; return this; },
+      json(payload) { bodySent = payload; return this; }
+    };
+    handleError(new Error('SQLITE_INTERNAL_SECRET_DETAIL'), {}, mockRes, () => {});
+    assert.equal(statusSent, 500);
+    assert.deepEqual(bodySent, { error: 'Internal server error.' });
   });
 });

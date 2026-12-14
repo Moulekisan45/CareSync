@@ -130,22 +130,17 @@ router.get('/reschedules', authenticateToken, authorizeRole('patient'), (req, re
 
 // POST /api/reschedules/:offerId/respond - Patient explicitly confirms or declines
 router.post('/reschedules/:offerId/respond', authenticateToken, authorizeRole('patient'), (req, res) => {
-  try {
-    const { action = 'confirm' } = req.body;
-    if (!['confirm', 'decline'].includes(action)) {
-      return res.status(400).json({ error: "action must be 'confirm' or 'decline'." });
-    }
-    const result = confirmRescheduleOffer({
-      offerId: Number(req.params.offerId),
-      patientId: req.user.id,
-      action
-    });
-    if (result.error) return res.status(result.statusCode || 400).json({ error: result.error });
-    res.json(result);
-  } catch (err) {
-    console.error('Reschedule respond error:', err);
-    res.status(500).json({ error: 'Internal server error.' });
+  const { action = 'confirm' } = req.body;
+  if (!['confirm', 'decline'].includes(action)) {
+    return res.status(400).json({ error: "action must be 'confirm' or 'decline'." });
   }
+  const result = confirmRescheduleOffer({
+    offerId: Number(req.params.offerId),
+    patientId: req.user.id,
+    action
+  });
+  if (result.error) return res.status(result.statusCode || 400).json({ error: result.error });
+  res.json(result);
 });
 
 module.exports = router;

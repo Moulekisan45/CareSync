@@ -3,7 +3,7 @@ const { randomBytes } = require('node:crypto');
 const { asyncRoute, HttpError } = require('../middleware/errors');
 const { getDB } = require('../db/database');
 const { getAllSettings, updateSetting } = require('../config/hospital');
-const { authenticateToken, authorizeRole, hasHospitalAccess, requireAccess } = require('../middleware/auth');
+const { authenticateToken, authorizeRole, hasHospitalAccess, requireAccess, resolveScopedHospitalId } = require('../middleware/auth');
 const { registerUser } = require('../services/registrationService');
 const { reviewExceptionalCancellation, overridePatientRestriction } = require('../services/cancellationService');
 const { getHospitalAnalytics } = require('../services/analyticsService');
@@ -53,9 +53,9 @@ router.post('/departments', requireGlobalAdmin, (req, res) => {
     res.status(201).json({ department: db.prepare('SELECT * FROM departments WHERE id = ?').get(r.lastInsertRowid) });
   } catch (err) {
     if (err.message && err.message.includes('UNIQUE constraint failed')) {
-      return res.status(409).json({ error: 'Department code or name already exists.' });
+      throw new HttpError(409, 'Department code or name already exists.');
     }
-    res.status(500).json({ error: 'Internal server error.' });
+    throw err;
   }
 });
 
@@ -82,10 +82,7 @@ router.post('/holidays', authorizeRole('admin', 'staff'), (req, res) => {
   if (!isCalendarDate(holiday_date) || typeof title !== 'string' || !title.trim()) {
     return res.status(400).json({ error: 'A valid holiday date and title are required.' });
   }
-  const effectiveHospitalId = req.user.hospital_id ?? (hospital_id ? Number(hospital_id) : null);
-  if (req.user.hospital_id && hospital_id && Number(hospital_id) !== req.user.hospital_id) {
-    return res.status(403).json({ error: 'Access denied. You can only manage holidays for your assigned hospital.' });
-  }
+  const effectiveHospitalId = resolveScopedHospitalId(req.user, hospital_id ?? null);
   const db = getDB();
   if (effectiveHospitalId != null && !db.prepare('SELECT id FROM hospitals WHERE id = ?').get(effectiveHospitalId)) {
     throw new HttpError(404, 'Hospital not found.');
@@ -153,8 +150,7 @@ router.post('/users', authorizeRole('admin'), asyncRoute(async (req, res) => {
 }));
 
 router.get('/users', authorizeRole('admin'), (req, res) => {
-  const hospital = req.query.hospital_id ? Number(req.query.hospital_id) : req.user.hospital_id;
-  requireAccess(hasHospitalAccess(req.user, hospital));
+  const hospital = resolveScopedHospitalId(req.user, req.query.hospital_id ?? null);
   res.json({ users: getDB().prepare(`
     SELECT u.id, u.name, u.email, u.role, u.is_active, u.hospital_id,
       COALESCE(dp.department_id, u.department_id) AS department_id, dp.id AS doctor_id,
@@ -394,7 +390,7 @@ router.get('/analytics', authorizeRole('admin', 'staff'), (req, res) => {
       [hospital, department].some(value => value != null && (!Number.isSafeInteger(value) || value < 1))) {
     throw new HttpError(400, 'Enter valid report filters.');
   }
-  requireAccess(hasHospitalAccess(req.user, hospital));
+  resolveScopedHospitalId(req.user, hospital);
   res.json(getHospitalAnalytics(date, hospital, department));
 });
 

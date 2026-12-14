@@ -65,6 +65,31 @@ function requireAccess(allowed) {
   if (!allowed) throw new HttpError(403, 'Access denied.');
 }
 
+function resolveScopedHospitalId(user, requestedHospitalId = null) {
+  let targetHospitalId;
+  if (requestedHospitalId != null && requestedHospitalId !== '') {
+    targetHospitalId = Number(requestedHospitalId);
+    if (!Number.isSafeInteger(targetHospitalId) || targetHospitalId < 1) {
+      throw new HttpError(400, 'Invalid hospital_id parameter.');
+    }
+  } else {
+    targetHospitalId = user.hospital_id ?? null;
+  }
+  requireAccess(hasHospitalAccess(user, targetHospitalId));
+  return targetHospitalId;
+}
+
+function requireHospitalParam(param = 'id') {
+  return (req, _res, next) => {
+    const hospitalId = Number(req.params[param]);
+    if (!Number.isSafeInteger(hospitalId) || hospitalId < 1) {
+      throw new HttpError(400, 'Invalid hospital id.');
+    }
+    requireAccess(hasHospitalAccess(req.user, hospitalId));
+    next();
+  };
+}
+
 function hasAppointmentAccess(user, appointment) {
   if (user.role === 'patient') return appointment.patient_id === user.id;
   if (user.role === 'doctor') {
@@ -93,5 +118,6 @@ function requirePatientFamilyMember(db, patientId, familyMemberId) {
 
 module.exports = {
   authenticateToken, authorizeRole, optionalAuth, JWT_SECRET,
-  hasHospitalAccess, hasAppointmentAccess, requireAccess, requireDoctorAccess, requirePatientFamilyMember
+  hasHospitalAccess, hasAppointmentAccess, requireAccess,
+  resolveScopedHospitalId, requireHospitalParam, requireDoctorAccess, requirePatientFamilyMember
 };
