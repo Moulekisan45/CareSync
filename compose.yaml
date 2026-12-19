@@ -1,0 +1,26 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      NODE_ENV: ${CARESYNC_MODE:-production}
+      PORT: "5000"
+      CARESYNC_DB_PATH: /data/caresync.db
+      JWT_SECRET: ${JWT_SECRET:?Generate and set JWT_SECRET before running Compose}
+      CARESYNC_ENABLE_API_DOCS: ${CARESYNC_ENABLE_API_DOCS:-false}
+    volumes:
+      - caresync-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${CARESYNC_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  caresync-data:
