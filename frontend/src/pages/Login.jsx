@@ -1,7 +1,7 @@
 import PasswordField from '../components/PasswordField';
 import { BrandMark } from '../components/Brand';
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
@@ -10,8 +10,6 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
-  const { state } = useLocation();
-  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -19,11 +17,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const user = await login(email, password);
-      if (user.role === 'doctor') navigate('/doctor/dashboard');
-      else if (user.role === 'staff') navigate('/staff/opd');
-      else if (user.role === 'admin') navigate('/admin/dashboard');
-      else navigate(/^\/(?:book\/\d+|doctors|hub|prescriptions)(?:\?|$)/.test(state?.returnPath || '') ? state.returnPath : '/patient/dashboard');
+      await login(email, password);
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed. Please try again.');
     } finally {

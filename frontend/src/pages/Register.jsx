@@ -1,7 +1,7 @@
 import PasswordField from '../components/PasswordField';
 import { BrandMark } from '../components/Brand';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 
@@ -15,7 +15,6 @@ export default function Register() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
-  const navigate = useNavigate();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,7 +56,6 @@ export default function Register() {
 
     try {
       await register({ ...form, phone: form.phone.trim(), role: 'patient', require_otp: Boolean(otp) });
-      navigate('/patient/dashboard');
     } catch (err) {
       setError(err.response?.data?.error || 'Registration failed.');
     } finally {

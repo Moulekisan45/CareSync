@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 import { Toaster } from 'react-hot-toast';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -20,6 +20,11 @@ const HospitalHub = lazy(() => import('./pages/HospitalHub'));
 export default function App() {
   const { user, loading } = useAuth();
 
+  const { state } = useLocation();
+  const dashboard = user?.role === 'staff' ? '/staff/opd' : '/' + (user?.role || 'patient') + '/dashboard';
+  const loginDestination = user?.role === 'patient' && /^\/(?:book\/\d+|doctors|hub|prescriptions)(?:\?|$)/.test(state?.returnPath || '')
+    ? state.returnPath : dashboard;
+
   if (loading) {
     return (
       <div className="flex justify-center items-center min-h-screen">
@@ -36,8 +41,8 @@ export default function App() {
       <main id="main-content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
-          <Route path="/register" element={user ? <Navigate to="/" /> : <Register />} />
+          <Route path="/login" element={user ? <Navigate to={loginDestination} replace /> : <Login />} />
+          <Route path="/register" element={user ? <Navigate to={dashboard} replace /> : <Register />} />
 
           {/* Patient Routes */}
           <Route path="/doctors" element={

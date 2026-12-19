@@ -21,6 +21,7 @@ const paymentRoutes = require('./routes/payments');
 const clinicalRoutes = require('./routes/clinical');
 const notificationRoutes = require('./routes/notifications');
 const adminRoutes = require('./routes/admin');
+const apiDocs = require('./routes/apiDocs');
 
 function createApp({ dbPath = null, startJobs = false } = {}) {
   const app = express();
@@ -79,6 +80,7 @@ function createApp({ dbPath = null, startJobs = false } = {}) {
   app.use('/api', clinicalRoutes); // /api/departments, /api/recommendations, /api/referrals
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api', apiDocs);
 
   // Serve static frontend build if available
   const distPath = path.join(__dirname, '../frontend/dist');

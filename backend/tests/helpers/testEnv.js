@@ -39,7 +39,7 @@ async function startIsolatedApp(t, prefix, { memory = false } = {}) {
     return { status: response.status, data: await response.json(), headers: response.headers };
   }
 
-  return { db: getDB(), request };
+  return { db: getDB(), request, baseUrl };
 }
 
 function signToken(id, extra = {}, expiresIn = '1h') {

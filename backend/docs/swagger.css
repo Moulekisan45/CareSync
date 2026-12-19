@@ -1,0 +1,32 @@
+.swagger-ui .info .title small,
+.swagger-ui .info .title small.version-stamp,
+.swagger-ui .opblock[class*="opblock-"] .opblock-summary-method {
+  background: #214b57;
+  color: #fff;
+}
+
+.swagger-ui .info a,
+.swagger-ui .btn.authorize {
+  color: #096b63;
+}
+
+.swagger-ui .btn.authorize {
+  border-color: #096b63;
+}
+
+.swagger-ui .btn.authorize svg {
+  fill: #096b63;
+}
+
+.swagger-ui .opblock-summary-path a {
+  display: inline-block;
+  min-height: 24px;
+}
+
+.swagger-ui button:focus-visible,
+.swagger-ui input:focus-visible,
+.swagger-ui select:focus-visible,
+.swagger-ui a:focus-visible {
+  outline: 2px solid #096b63;
+  outline-offset: 2px;
+}
