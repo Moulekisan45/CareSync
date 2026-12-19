@@ -2,9 +2,13 @@
 
 Release verification covers all six development phases. Four role-specific workspaces share the Express API and SQLite data model.
 
-- **Verified baseline.** The isolated release snapshot passed 46 backend tests, three frontend unit tests, the four-role Chromium suite and the production build. Isolated migration, WAL recovery and integrity checks passed.
+- **Verified baseline.** The isolated release snapshot passed 48 backend tests, three frontend unit tests, the four-role Chromium suite and the production build. Isolated migration, WAL recovery and integrity checks passed.
 - **Scheduling.** Slot generation and capacity share working-hour and break calculations. Exact reminder keys protect other appointments when one visit is cancelled.
 - **Demo scope.** Use a disposable database and synthetic accounts. Browser coverage includes patient booking, staff intake and doctor handoff, clinical workflows and administrator operations.
 - **Production scope.** Real OTP, SMS, email and online payments, deployment-specific security review, recovery drills and operational acceptance remain pending.
 
 See the [final report](FINAL_PROJECT_REPORT.md) and [roadmap](ROADMAP.md).
+
+## Professional enhancement
+
+CI configuration and local container definitions have been added, together with development-only interactive OpenAPI documentation covering all 92 business API operations. See the [container guide](docs/CONTAINERS.md), [portfolio demo](docs/PORTFOLIO_DEMO.md) and [testing guide](docs/TESTING.md). See the [workflow runs](https://github.com/Moulekisan45/CareSync/actions/workflows/ci.yml) for hosted results. Docker execution remains unverified.

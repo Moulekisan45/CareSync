@@ -52,7 +52,7 @@ The browser suite creates its own SQLite database and browser profile. The visua
 
 ## Verification history
 
-The latest release snapshot passed 46 backend tests, three frontend unit tests, the production build and the four-role Chromium suite. Protected routes load on demand. The initial JavaScript entry fell from 373.85 to 257.87 kB, a 31.02% reduction, and measured 86.73 kB gzip. See the [testing guide](TESTING.md) for the bundled totals and verification scope.
+The release snapshot passed 48 backend tests, three frontend unit tests, the production build and the four-role Chromium suite. Protected routes load on demand. After the dependency upgrades, the initial JavaScript entry measured 276.61 kB (93.60 kB gzip). See the [testing guide](TESTING.md) for the bundled totals and verification scope.
 
 Earlier design audits recorded these results.
 

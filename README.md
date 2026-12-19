@@ -1,5 +1,11 @@
 # CareSync
 
+[![CareSync CI](https://github.com/Moulekisan45/CareSync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Moulekisan45/CareSync/actions/workflows/ci.yml)
+
+![CareSync landing page](docs/screenshots/landing.jpg)
+
+[View dashboard screenshots and the five-minute demo](docs/PORTFOLIO_DEMO.md)
+
 CareSync coordinates appointments and outpatient department (OPD) visits for district and medical college hospitals in India. It gives reception staff and clinicians a shared queue while helping patients find a clinic, book within available capacity and follow changes to their visit.
 
 CareSync is an academic and portfolio demonstration using synthetic records and mock integrations. Clinical deployment has not been validated. For a reproducible setup, see the [synthetic demo guide](docs/DEMO_GUIDE.md).
@@ -60,9 +66,13 @@ npm.cmd run build --prefix frontend
 npm.cmd run test:browser --prefix frontend
 ```
 
-The browser suite needs a local Chromium-based browser. The verified snapshot passed 46 backend tests, three frontend unit tests and the four-role browser suite.
+The browser suite needs a local Chromium-based browser. The backend suite includes registered OpenAPI route coverage and documentation environment checks. See the [testing guide](docs/TESTING.md) for verified results.
 
 Run the local benchmark with `node backend/scripts/scheduling-benchmark.cjs`. It uses disposable in-memory SQLite workloads and reports median and p95 timings. See the [testing guide](docs/TESTING.md) for the workload and results.
+
+## Local containers and interactive API
+
+Follow the [Docker Compose guide](docs/CONTAINERS.md) for a loopback-only demo with persistent SQLite storage. During development, explore the 92 business API operations at http://localhost:5000/api/docs and download the [OpenAPI specification](backend/docs/openapi.json). The interactive documentation is disabled in production.
 
 ## Release status
 

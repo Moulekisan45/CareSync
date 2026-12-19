@@ -10,3 +10,10 @@
 | 6. Finalization | Release verified | Broader browser and device testing, reliability checks, deployment rehearsal and release documentation |
 
 The verified release is ready for academic and portfolio demonstration with synthetic data. Production OTP, messaging and payment integration, larger installations, full browser coverage and an independent security review remain future work.
+
+## Optional professional enhancement
+
+- [x] CI workflow, local API documentation, screenshots and portfolio walkthrough.
+- [x] Compose configuration and persistent volume instructions.
+- [ ] Execute Docker images and volume recovery on a Docker-enabled host.
+- Track [hosted CI runs](https://github.com/Moulekisan45/CareSync/actions/workflows/ci.yml) for each published revision.

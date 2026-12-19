@@ -1,5 +1,13 @@
 # Changelog
 
+## Professional enhancement and security remediation
+
+- Update Vite and React Router, consolidate sign-in redirects and use Node watch mode for backend development.
+- Add CI commands for Node tests, production build and four-role Chromium regression.
+- Add Docker Compose configuration for loopback frontend and persistent SQLite storage.
+- Serve interactive OpenAPI documentation in development/testing with route coverage and environment regression tests.
+- Improve Swagger method contrast and interactive control accessibility. Add synthetic screenshots, portfolio demo script and container instructions.
+
 ## Repository release preparation — 3 December 2026
 
 - Grouped the release into eleven dependency-ordered local commits.

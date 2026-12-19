@@ -60,7 +60,7 @@ Migration `008_clinical_administration` adds account activation, department assi
 
 ## Release verification
 
-- 46 backend tests and three frontend unit tests passed. The four-role Chromium suite and Vite production build passed.
+- 48 backend tests and three frontend unit tests passed. The four-role Chromium suite and Vite production build passed.
 - A synthetic legacy database upgraded through all eight migrations. Repeat initialization, restored WAL snapshot, integrity and foreign-key checks passed.
 - A production-mode loopback rehearsal verified health, frontend serving, strong JWT startup configuration and unavailable mock providers.
 - See the [API reference](docs/API_DOCUMENTATION.md), [test commands and results](docs/TESTING.md), and [final release report](FINAL_PROJECT_REPORT.md).
@@ -72,3 +72,7 @@ Migration `008_clinical_administration` adds account activation, department assi
 - Alternate appointments are offered subject to availability at confirmation. If no alternatives are found, the affected visit remains visible for staff follow-up. Metrics use recorded events and historical utilization uses the currently configured schedule.
 - Production deployment still requires live OTP and messaging providers and payment gateway integration. Legacy online refunds without a provider are recorded as pending for reconciliation.
 - Browser verification used desktop and mobile viewports in headless Chrome. Broader browser and deployment validation remain pending. Rate limiting remains local to one process.
+
+## Professional enhancement
+
+The OpenAPI coverage test compares documented methods and paths against registered business routes. Documentation assets and the JSON specification are gated from production. No scheduling, authorization, payment or database business logic changed. See [testing](docs/TESTING.md) for local verification and [container limitations](docs/CONTAINERS.md).
