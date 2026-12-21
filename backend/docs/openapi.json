@@ -1472,6 +1472,34 @@
               "format": "date"
             },
             "example": "2099-01-05"
+          },
+          {
+            "name": "specialty",
+            "in": "query",
+            "required": false,
+            "description": "Formal medical specialty",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "district",
+            "in": "query",
+            "required": false,
+            "description": "District or location in the hospital address",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "available_time",
+            "in": "query",
+            "required": false,
+            "description": "Open appointment time for the selected date, in 12-hour or 24-hour notation",
+            "schema": {
+              "type": "string"
+            },
+            "example": "09:00"
           }
         ],
         "responses": {
