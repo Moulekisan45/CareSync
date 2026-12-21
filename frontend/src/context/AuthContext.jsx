@@ -1,3 +1,4 @@
+import { patientText } from '../utils/patientText';
 import { createContext, useContext, useState, useEffect } from 'react';
 import api from '../api/axios';
 
@@ -36,6 +37,12 @@ export function AuthProvider({ children }) {
     return data.user;
   }
 
+  const [guestLanguage, setGuestLanguage] = useState('en');
+  const language = user ? (user.role === 'patient' ? user.preferred_language : 'en') : guestLanguage;
+  const t = label => patientText(label, language);
+  useEffect(() => { document.documentElement.lang = language || 'en'; }, [language]);
+  const updateLanguage = next => setUser(current => current && ({ ...current, preferred_language: next }));
+
   const login = (email, password) => authenticate('/auth/login', { email, password });
   const register = data => authenticate('/auth/register', data);
 
@@ -47,7 +54,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ t, language, setGuestLanguage, updateLanguage, user, token, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -7,11 +7,12 @@ import { getHospitalTodayDateStr } from '../utils/date';
 import { matchesReferral } from '../utils/clinicalDashboard';
 
 export default function BookAppointment() {
+  const { t, user } = useAuth();
   const { doctorId } = useParams();
   const [params] = useSearchParams();
   const referralId = params.get('referral');
   const navigate = useNavigate();
-  const { user } = useAuth();
+
   const [doctor, setDoctor] = useState(null);
   const [family, setFamily] = useState([]);
   const [familyMember, setFamilyMember] = useState('');
@@ -51,8 +52,8 @@ export default function BookAppointment() {
     api.get('/referrals', { signal: controller.signal }).then(({ data }) => {
       const item = data.referrals.find(entry => String(entry.id) === referralId && entry.status === 'OPEN');
       if (item) setReferral(item);
-      else setReferralError('This referral is unavailable or already booked.');
-    }).catch(error => { if (!controller.signal.aborted) setReferralError(error.response?.data?.error || 'Could not load this referral.'); });
+      else setReferralError('This specialist visit is unavailable or already booked.');
+    }).catch(error => { if (!controller.signal.aborted) setReferralError(error.response?.data?.error || 'Could not load this specialist visit.'); });
     return () => controller.abort();
   }, [referralId]);
 
@@ -61,7 +62,7 @@ export default function BookAppointment() {
     const controller = new AbortController();
     api.get('/doctors/' + doctorId + '/slots', { params: { date }, signal: controller.signal })
       .then(({ data }) => { if (!controller.signal.aborted) setSchedule(data); })
-      .catch(() => { if (!controller.signal.aborted) setSlotsError('Could not load time slots.'); });
+      .catch(() => { if (!controller.signal.aborted) setSlotsError('Could not load appointment times.'); });
     return () => controller.abort();
   }, [date, doctorId, retry]);
 
@@ -90,7 +91,7 @@ export default function BookAppointment() {
       });
       if (waitlist) {
         navigate('/patient/dashboard?view=offers', {
-          state: { message: 'Joined the waitlist. Your current position is ' + data.queue_position + '.' }
+          state: { message: t('Joined the waiting list. Your position is') + ' ' + data.queue_position + '.' }
         });
       } else if ((data.payment?.payment_mode || data.appointment?.payment_mode) === 'ONLINE') {
         navigate('/patient/dashboard?view=payments', { state: { message: 'Appointment booked. Complete your test payment below.' } });
@@ -109,56 +110,56 @@ export default function BookAppointment() {
     }
   }
 
-  if (doctorError) return <p className="p-8 text-center text-red-700" role="alert">{doctorError}</p>;
-  if (referralError) return <p className="p-8 text-center text-red-700" role="alert">{referralError}{' '}
-    <Link className="underline" to="/patient/dashboard?view=referrals">Back to referrals</Link></p>;
-  if (!doctor || (referralId && !referral)) return <p className="p-8 text-center" role="status">Loading booking details…</p>;
+  if (doctorError) return <p className="p-8 text-center text-red-700" role="alert">{t(doctorError)}</p>;
+  if (referralError) return <p className="p-8 text-center text-red-700" role="alert">{t(referralError)}{' '}
+    <Link className="underline" to="/patient/dashboard?view=referrals">{t("Back to specialist visits")}</Link></p>;
+  if (!doctor || (referralId && !referral)) return <p className="p-8 text-center" role="status">{t("Loading booking details…")}</p>;
   if (referral && !matchesReferral(doctor, referral)) {
-    return <p className="p-8 text-center text-red-700" role="alert">This specialist does not match your referral.</p>;
+    return <p className="p-8 text-center text-red-700" role="alert">{t("This specialist does not match your doctor’s recommendation.")}</p>;
   }
   const channel = referral ? 'referral' : 'online';
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8">
-      <Link to={referral ? '/patient/dashboard?view=referrals' : '/doctors'} className="text-sm font-semibold text-medical-700 underline">{referral ? 'Back to referrals' : 'Back to doctors'}</Link>
+      <Link to={referral ? '/patient/dashboard?view=referrals' : '/doctors'} className="text-sm font-semibold text-medical-700 underline">{referral ? t("Back to specialist visits") : t("Back to doctors")}</Link>
       <header className="card visit-card">
-        <h1 className="text-2xl font-bold text-gray-900">Book with {doctor.name}</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{t("Book with")} {doctor.name}</h1>
         <p className="mt-1 text-medical-700">{doctor.department_name || doctor.specialization}</p>
         {doctor.hospital_name && <p className="mt-1 text-sm text-gray-600">{doctor.hospital_name}</p>}
       </header>
-      <ol className="booking-progress" aria-label="Booking progress">{["Select doctor", "Choose time", "Confirm visit"].map((step,index)=><li key={step} aria-current={index === (selectedSlot ? 2 : 1) ? "step" : undefined}>{step}</li>)}</ol>
+      <ol className="booking-progress" aria-label={t("Booking progress")}>{["Select doctor", "Choose time", "Confirm visit"].map((step,index)=><li key={step} aria-current={index === (selectedSlot ? 2 : 1) ? "step" : undefined}>{t(step)}</li>)}</ol>
       <form onSubmit={submit} className="card space-y-5">
         <fieldset disabled={booking} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            {referral ? <p className="text-sm font-medium text-gray-700">Referral for {referral.family_member_name || 'myself'}</p> : <label className="block text-sm font-medium text-gray-700">
-              Booking for
+            {referral ? <p className="text-sm font-medium text-gray-700">{t("Specialist visit for")} {referral.family_member_name || t("myself")}</p> : <label className="block text-sm font-medium text-gray-700">
+              {t("Booking for")}
               <select className="input-field mt-1" value={familyMember} onChange={event => setFamilyMember(event.target.value)}>
-                <option value="">Myself</option>
+                <option value="">{t("Myself")}</option>
                 {family.map(member => <option key={member.id} value={member.id}>{member.name} · {member.relationship}</option>)}
               </select>
-              {familyError && <span className="mt-1 block text-red-700">Could not load family members.</span>}
+              {familyError && <span className="mt-1 block text-red-700">{t("Could not load family members.")}</span>}
             </label>}
             <label className="block text-sm font-medium text-gray-700">
-              Appointment date
+              {t("Appointment date")}
               <input className="input-field mt-1" type="date" min={getHospitalTodayDateStr()} value={date}
                 onChange={event => changeDate(event.target.value)} required />
             </label>
           </div>
-          {!referral && <Link to="/patient/dashboard?view=family" className="inline-block text-sm font-semibold text-medical-700 underline">Manage family members</Link>}
-          {date && !schedule && !slotsError && <p role="status">Loading time slots…</p>}
-          {slotsError && <p role="alert" className="text-sm text-red-700">{slotsError}{' '}
-            <button type="button" className="underline" onClick={() => { setSlotsError(''); setRetry(previous => previous + 1); }}>Retry</button>
+          {!referral && <Link to="/patient/dashboard?view=family" className="inline-block text-sm font-semibold text-medical-700 underline">{t("Manage family members")}</Link>}
+          {date && !schedule && !slotsError && <p role="status">{t("Loading appointment times…")}</p>}
+          {slotsError && <p role="alert" className="text-sm text-red-700">{t(slotsError)}{' '}
+            <button type="button" className="underline" onClick={() => { setSlotsError(''); setRetry(previous => previous + 1); }}>{t("Retry")}</button>
           </p>}
-          {schedule?.message && <p className="text-sm text-gray-600">{schedule.message}</p>}
+          {schedule?.message && <p className="text-sm text-gray-600">{t(schedule.message)}</p>}
           {schedule?.slots?.length > 0 && (
             <fieldset className="space-y-3">
-              <legend className="font-semibold text-gray-900">Time slots (IST)</legend>
-              {schedule.capacity?.remaining?.[channel] === 0 && <p className="text-sm text-amber-800">The {channel} booking quota is full for this date.</p>}
+              <legend className="font-semibold text-gray-900">{t("Appointment times (IST)")}</legend>
+              {schedule.capacity?.remaining?.[channel] === 0 && <p className="text-sm text-amber-800">{t("No more appointments of this type are available on this date.")}</p>}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {schedule.slots.map(slot => {
                   const canBook = slot.available && schedule.capacity?.remaining?.[channel] !== 0;
                   const canJoinWaitlist = !referral && slot.waitlist_eligible;
-                  const slotStatus = canBook ? 'Available' : canJoinWaitlist ? 'Join waitlist' : 'Unavailable';
+                  const slotStatus = canBook ? t("Available") : canJoinWaitlist ? t("Join waiting list") : t("Unavailable");
                   return (
                     <button type="button" key={slot.time} aria-pressed={selectedSlot?.time === slot.time}
                       disabled={!canBook && !canJoinWaitlist}
@@ -172,14 +173,14 @@ export default function BookAppointment() {
             </fieldset>
           )}
           {!referral && <label className="block text-sm font-medium text-gray-700">
-            Reason for visit (optional)
+            {t("Reason for visit (optional)")}
             <textarea className="input-field mt-1" rows="3" value={symptoms} onChange={event => setSymptoms(event.target.value)} />
           </label>}
           {selectedSlot?.available && <PaymentChoice fee={user.fee_exempt ? 0 : doctor.consultation_fee} sandboxOnline={sandboxOnline} value={paymentMode} onChange={setPaymentMode} />}
         </fieldset>
-        {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{t(error)}</p>}
         <button className="btn-primary w-full" disabled={!selectedSlot || booking}>
-          {booking ? 'Submitting…' : !referral && selectedSlot?.waitlist_eligible && !selectedSlot.available ? 'Join waitlist' : 'Confirm booking'}
+          {booking ? t("Submitting…") : !referral && selectedSlot?.waitlist_eligible && !selectedSlot.available ? t("Join waiting list") : t("Confirm booking")}
         </button>
       </form>
     </div>

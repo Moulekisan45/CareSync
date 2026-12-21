@@ -173,3 +173,14 @@ input,select,textarea,.grid>*,.flex>label{min-width:0;max-width:100%}
   .topbar .mobile-menu { padding-inline: 7px; }
   .account-button, .logout-button { font-size: .75rem; padding-inline: 4px; }
 }
+
+/* Allow longer translated labels to wrap at narrow widths. */
+.topbar-inner, .public-nav { flex-wrap: wrap; }
+.btn-primary.transition-none { transition: none; }
+.public-nav { justify-content: flex-end; }
+:lang(ta) .btn-primary, :lang(ta) .btn-secondary { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .public-nav { width: 100%; justify-content: space-between; }
+  .topbar-inner { padding-block: 6px; }
+  .public-nav .btn-primary, .public-nav .btn-secondary { padding-inline: 7px; font-size: .8rem; }
+}

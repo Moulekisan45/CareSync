@@ -16,37 +16,38 @@ const links = {
 };
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { t, user, logout, language, setGuestLanguage } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [drawer, setDrawer] = useState(false);
   const [account, setAccount] = useState(false);
   useEffect(() => { setDrawer(false); setAccount(false); }, [pathname]);
   const signOut = () => { logout(); navigate('/login'); };
-  const renderLinks = () => (links[user.role] || []).map(([url, label]) => <NavLink key={url} to={url} onClick={() => setDrawer(false)}>{label}</NavLink>);
+  const renderLinks = () => (links[user.role] || []).map(([url, label]) => <NavLink key={url} to={url} onClick={() => setDrawer(false)}>{t(label)}</NavLink>);
   return <header className="topbar">
     <div className="topbar-inner">
       <Brand />
       {user ? <>
-        <nav aria-label="Main navigation" className="desktop-nav">{renderLinks()}</nav>
-        <button type="button" className="btn-secondary mobile-menu" onClick={() => setDrawer(true)} aria-haspopup="dialog">Menu</button>
+        <nav aria-label={t("Main navigation")} className="desktop-nav">{renderLinks()}</nav>
+        <button type="button" className="btn-secondary mobile-menu" onClick={() => setDrawer(true)} aria-haspopup="dialog">{t("Menu")}</button>
         <div className="account-actions">
           <button type="button" className="account-button" onClick={() => setAccount(true)} aria-haspopup="dialog">
-            Account
+            {t("Account")}
           </button>
-          <button type="button" className="logout-button" onClick={signOut}>Logout</button>
+          <button type="button" className="logout-button" onClick={signOut}>{t("Logout")}</button>
         </div>
-        {drawer && <ConfirmDialog title="Navigation" onClose={() => setDrawer(false)}>
-          <nav className="drawer-links" aria-label="Mobile navigation">{renderLinks()}</nav>
+        {drawer && <ConfirmDialog title={t("Navigation")} onClose={() => setDrawer(false)}>
+          <nav className="drawer-links" aria-label={t("Mobile navigation")}>{renderLinks()}</nav>
         </ConfirmDialog>}
-        {account && <ConfirmDialog title="Your account" onClose={() => setAccount(false)}>
-          <p className="font-semibold">{user.name}</p><p className="capitalize text-sm text-gray-600">{user.role}</p>
-          <button type="button" className="btn-secondary mt-4" onClick={signOut}>Sign out</button>
+        {account && <ConfirmDialog title={t("Your account")} onClose={() => setAccount(false)}>
+          <p className="font-semibold">{user.name}</p><p className="capitalize text-sm text-gray-600">{t(user.role)}</p>
+          <button type="button" className="btn-secondary mt-4" onClick={signOut}>{t("Sign out")}</button>
         </ConfirmDialog>}
-      </> : <nav aria-label="Main navigation" className="public-nav">
-        <a href="/#find-care" className="public-link">Find care</a>
-        <NavLink to="/login" className="btn-secondary">Sign In</NavLink>
-        <NavLink to="/register" className="btn-primary">Register</NavLink>
+      </> : <nav aria-label={t("Main navigation")} className="public-nav">
+        <button type="button" className="min-h-11 text-sm underline" onClick={() => setGuestLanguage(language === 'ta' ? 'en' : 'ta')}>{language === 'ta' ? 'English' : 'தமிழ்'}</button>
+        <a href="/#find-care" className="public-link">{t("Find care")}</a>
+        <NavLink to="/login" className="btn-secondary">{t("Sign In")}</NavLink>
+        <NavLink to="/register" className="btn-primary">{t("Register")}</NavLink>
       </nav>}
     </div>
   </header>;

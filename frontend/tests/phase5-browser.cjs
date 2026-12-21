@@ -275,16 +275,16 @@ async function main() {
     await login(patient);
     await see('Patient dashboard');
     await mobile();
-    await click('Waitlist & rescheduling','a');
+    await click('Waiting list & appointment changes','a');
     await see('Proposed visit');
-    await click('Confirm reschedule');
-    await see('Reschedule confirmed.');
+    await click('Confirm new appointment time');
+    await see('New appointment time confirmed.');
     assert.equal(db.prepare('SELECT status FROM appointments WHERE id=?').get(displaced).status,'rescheduled');
-    await click('Referrals & instructions','a');
+    await click('Specialist visits & instructions','a');
     await see('Synthetic report');
     await click('Show booking options');
     await click('Book with Browser Specialist · Browser External Hospital','a');
-    await see('Referral for myself');
+    await see('Specialist visit for myself');
     await fill('input[type=date]',referralDate);
     await setSlot('9:00 AM');
     await click('Confirm booking');
@@ -392,8 +392,8 @@ async function main() {
     await see('Book with Verification Clinician');
     await fill('input[type=date]',bookingDate);
     await setSlot('9:30 AM');
-    await click('Join waitlist');
-    await see('Joined the waitlist.');
+    await click('Join waiting list');
+    await see('Joined the waiting list.');
     assert.equal(db.prepare('SELECT status FROM waiting_list WHERE patient_id=? AND doctor_id=?').get(waitingPatient.id,billedDoctor.profileId).status,'WAITING');
 
     await click('Logout');
@@ -409,10 +409,10 @@ async function main() {
     await see('Appointment cancelled.');
     await click('Logout');
     await login(waitingPatient);
-    await click('Waitlist & rescheduling','a');
-    await see('Accept waitlist offer');
-    await click('Accept waitlist offer');
-    await see('Waitlist offer accepted.');
+    await click('Waiting list & appointment changes','a');
+    await see('Accept offered appointment');
+    await click('Accept offered appointment');
+    await see('Waiting list offer accepted.');
     assert.equal(db.prepare('SELECT status FROM waiting_list WHERE patient_id=? AND doctor_id=?').get(waitingPatient.id,billedDoctor.profileId).status,'ACCEPTED');
     console.log('Waitlist joined, triggered by another patient cancelling, and accepted through the UI.');
 
@@ -484,7 +484,7 @@ await click('Logout');
 
     await enter('/hub');
     await click('Refresh Queue');
-    await see('Currently serving token');
+    await see('Now serving queue number');
     await send('Network.setBlockedURLs',{urls:[origin+'/api/queue/live/*']});
     try {
       await click('Refresh Queue');
@@ -495,7 +495,7 @@ await click('Logout');
       await send('Network.setBlockedURLs',{urls:[]});
     }
     await click('Refresh Queue');
-    await until(() => evaluate('!document.body.innerText.includes("Queue refresh failed.") && document.body.innerText.includes("Currently serving token")'), 'queue recovers');
+    await until(() => evaluate('!document.body.innerText.includes("Queue refresh failed.") && document.body.innerText.includes("Now serving queue number")'), 'queue recovers');
     console.log('Hospital Hub renders a stale-data warning and recovers without an uncaught exception.');
 
   } finally {
