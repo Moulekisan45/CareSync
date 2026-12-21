@@ -1,5 +1,9 @@
 # CareSync project audit
 
+## Fictional doctor directory expansion
+
+The optional demo command adds 104 doctors and eight hospitals to a freshly seeded disposable database. Repeating the command adds no records. The resulting 110 doctors span 14 formal specialties and 10 hospitals. Search accepts a name, formal specialty or plain-language care term alongside hospital, department, district and date filters. Public response privacy and hospital authorization remain covered by the backend suite. Qualification and spoken-language fields are absent from the current schema, so the directory does not claim those details. See [distribution and setup](docs/DOCTOR_DIRECTORY.md).
+
 Release verification used Node.js 22.14.0 and isolated synthetic data.
 
 ## Current status
@@ -60,7 +64,7 @@ Migration `008_clinical_administration` adds account activation, department assi
 
 ## Release verification
 
-- 48 backend tests and three frontend unit tests passed. The four-role Chromium suite and Vite production build passed.
+- 49 backend tests and three frontend unit tests passed. The four-role Chromium suite and Vite production build passed.
 - A synthetic legacy database upgraded through all eight migrations. Repeat initialization, restored WAL snapshot, integrity and foreign-key checks passed.
 - A production-mode loopback rehearsal verified health, frontend serving, strong JWT startup configuration and unavailable mock providers.
 - See the [API reference](docs/API_DOCUMENTATION.md), [test commands and results](docs/TESTING.md), and [final release report](FINAL_PROJECT_REPORT.md).

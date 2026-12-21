@@ -1,5 +1,19 @@
 # Testing and performance
 
+## Fictional doctor directory verification
+
+Run `node --test backend/tests/demoDirectory.test.js` and `npm.cmd run test:browser --prefix frontend` after building. The directory regression uses a new temporary SQLite database, expands it twice and checks 10 hospitals, 110 doctors, 14 specialties, search combinations, public response privacy, appointment availability and booking. The existing backend suite contains the hospital-scoped authorization checks. The updated four-role browser journey passed with the changed patient-facing waiting-list wording.
+
+The directory screenshot run used disposable synthetic fixtures and Chromium. It checked six widths, 320, 390, 768, 1024, 1440 and 1920 pixels, for overflow and automated axe-core violations. These checks do not establish complete WCAG compliance. [Screenshots and setup](DOCTOR_DIRECTORY.md).
+
+The directory release passed 49 backend tests, three frontend tests, the production build and four-role browser regression. A separate local Chromium and axe-core check covered 84 page/width combinations (English directory and 13 Tamil views at six widths). It found no horizontal overflow or automated violations. The browser found 110 distinct booking links across ten pages. The extra accessibility harness runs outside the default suites.
+
+Vite reported 310.76 kB entry JavaScript (101.47 gzip), 34.13 kB CSS (7.65 gzip) and 9.87 kB directory JavaScript (3.16 gzip). Both npm audits reported zero known vulnerabilities during verification.
+
+On Node 22.14.0 and a disposable file-backed SQLite demo, five warm-ups and 30 timed local requests per query gave these median / p95 times in milliseconds, including JSON decoding. The date was 2026-12-24. The full list measured 70.65 / 91.32, Cardiology 6.05 / 11.50 and 09:00 availability 190.13 / 208.32. Exact time checks inspect individual schedules. The separate in-memory scheduling benchmark passed 60 four-way races with one successful booking each. These local observations do not predict production load.
+
+## Earlier release checks
+
 The 19 December 2026 release check used Node 22.14.0, headless Chromium and temporary SQLite databases. All live API calls used loopback and synthetic data.
 
 ```powershell

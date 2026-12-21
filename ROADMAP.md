@@ -1,5 +1,12 @@
 # CareSync roadmap
 
+## Doctor directory demonstration
+
+- [x] Add an opt-in synthetic expansion with 110 doctors across 10 hospitals.
+- [x] Search by name, formal specialty, care description, hospital, department, location and date.
+- [x] Provide paginated result cards and translated directory controls for English and Tamil patients.
+- [ ] Consider verified qualification and language fields if a future schema change is approved.
+
 | Phase | Status | Scope |
 | --- | --- | --- |
 | 1. Critical fixes | Complete | Registration, dashboard navigation, IST dates, utilization and prescription authorization |

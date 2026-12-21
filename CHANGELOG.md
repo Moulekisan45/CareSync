@@ -1,5 +1,12 @@
 # Changelog
 
+## Fictional doctor directory and language improvements
+
+- Add an explicit, repeatable fictional demo directory command with 104 additional doctors and eight hospitals.
+- Expand doctor search, add descriptive specialty terms, location filtering, result count and pagination.
+- Use patient-friendly labels on the directory and selected patient screens, with English and Tamil controls across public and patient views.
+- Add a synthetic directory regression and browser screenshot gallery.
+
 ## Professional enhancement and security remediation
 
 - Update Vite and React Router, consolidate sign-in redirects and use Node watch mode for backend development.

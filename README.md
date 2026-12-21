@@ -37,25 +37,25 @@ React, Vite and Tailwind CSS power the frontend. Express serves the API and buil
 
 ## Run the local demo
 
-Use Node.js 22.14 or a compatible later release. From the repository root in PowerShell:
+Use Node.js 22.14 or a compatible later release. From the repository root in PowerShell, run the following to start **110 fictional doctors at 10 demo hospitals**. A new temporary database keeps the demo separate from `backend/db/caresync.db`.
 
 ```powershell
 npm.cmd ci --prefix backend
+if ($LASTEXITCODE) { throw 'Backend install failed' }
 npm.cmd ci --prefix frontend
-```
-
-In the backend terminal, configure and seed a disposable database.
-
-```powershell
+if ($LASTEXITCODE) { throw 'Frontend install failed' }
+npm.cmd run build --prefix frontend
+if ($LASTEXITCODE) { throw 'Build failed' }
 $env:NODE_ENV = 'development'
-$env:PORT = '5000'
-$env:CARESYNC_DB_PATH = Join-Path ([IO.Path]::GetTempPath()) ('caresync-demo-' + [guid]::NewGuid().ToString('N') + '.db')
+$env:CARESYNC_DB_PATH = Join-Path ([IO.Path]::GetTempPath()) ('caresync-directory-' + [guid]::NewGuid().ToString('N') + '.db')
 npm.cmd run seed --prefix backend
-if ($LASTEXITCODE -ne 0) { throw 'Synthetic seed failed' }
-npm.cmd start --prefix backend
+if ($LASTEXITCODE) { throw 'Seed failed' }
+node backend/scripts/expand-demo-directory.cjs
+if ($LASTEXITCODE) { throw 'Expansion failed' }
+node -e "require('./backend/server').createApp({dbPath:process.env.CARESYNC_DB_PATH,startJobs:true}).listen(5000,'127.0.0.1')"
 ```
 
-From the repository root in a second terminal, run `npm.cmd run dev --prefix frontend` and open the URL that Vite prints. The demo guide has the synthetic accounts and walkthrough. The [deployment guide](docs/DEPLOYMENT.md) describes environment variables and a local production-mode rehearsal.
+Open [Find a Doctor](http://127.0.0.1:5000/doctors). Express serves the built interface and API together. See the [directory guide](docs/DOCTOR_DIRECTORY.md) for filters, language options and distribution, and the [demo guide](docs/DEMO_GUIDE.md) for synthetic accounts. Stop with Ctrl+C.
 
 ## Test
 
