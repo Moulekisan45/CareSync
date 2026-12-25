@@ -10,6 +10,7 @@ export default function BookAppointment() {
   const { t, user } = useAuth();
   const { doctorId } = useParams();
   const [params] = useSearchParams();
+  const suggested = params.get('hospital');
   const referralId = params.get('referral');
   const navigate = useNavigate();
 
@@ -18,7 +19,7 @@ export default function BookAppointment() {
   const [familyMember, setFamilyMember] = useState('');
   const [sandboxOnline, setSandboxOnline] = useState(false);
   const [paymentMode, setPaymentMode] = useState('PAY_AT_HOSPITAL');
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(() => !referralId && params.get('date') >= getHospitalTodayDateStr() ? params.get('date') : '');
   const [schedule, setSchedule] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [symptoms, setSymptoms] = useState('');
@@ -110,6 +111,7 @@ export default function BookAppointment() {
     }
   }
 
+  if (suggested && doctor && String(doctor.hospital_id)!==suggested) return <p role="alert">{t("This clinic has changed. Search again.")} <Link to="/doctors">{t("Find Doctors")}</Link></p>;
   if (doctorError) return <p className="p-8 text-center text-red-700" role="alert">{t(doctorError)}</p>;
   if (referralError) return <p className="p-8 text-center text-red-700" role="alert">{t(referralError)}{' '}
     <Link className="underline" to="/patient/dashboard?view=referrals">{t("Back to specialist visits")}</Link></p>;
@@ -157,15 +159,16 @@ export default function BookAppointment() {
               {schedule.capacity?.remaining?.[channel] === 0 && <p className="text-sm text-amber-800">{t("No more appointments of this type are available on this date.")}</p>}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {schedule.slots.map(slot => {
-                  const canBook = slot.available && schedule.capacity?.remaining?.[channel] !== 0;
-                  const canJoinWaitlist = !referral && slot.waitlist_eligible;
+                  const past = suggested && date===getHospitalTodayDateStr() && slot.start_minute<=Math.floor((Date.now()/60000+330)%1440);
+                  const canBook = !past && slot.available && schedule.capacity?.remaining?.[channel] !== 0;
+                  const canJoinWaitlist = !past && !referral && slot.waitlist_eligible;
                   const slotStatus = canBook ? t("Available") : canJoinWaitlist ? t("Join waiting list") : t("Unavailable");
                   return (
                     <button type="button" key={slot.time} aria-pressed={selectedSlot?.time === slot.time}
                       disabled={!canBook && !canJoinWaitlist}
                       className={'rounded-lg border px-2 py-2 text-sm disabled:text-gray-400 ' + (selectedSlot?.time === slot.time ? 'border-medical-700 bg-medical-50 text-medical-800' : 'border-gray-300')}
                       onClick={() => { setSelectedSlot(slot); setError(''); }}>
-                      <span className="block font-semibold">{slot.time}</span>{slotStatus}
+                      <span className="block font-semibold">{slot.time}</span>{slotStatus}{suggested && canBook && params.get('preferred')===slot.time && <span className="block">{t('Suggested time')}</span>}
                     </button>
                   );
                 })}

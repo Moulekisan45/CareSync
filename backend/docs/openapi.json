@@ -8557,6 +8557,158 @@
           }
         }
       }
+    },
+    "/flow/suggestions": {
+      "post": {
+        "summary": "Patients compare online openings. Current waits are estimates only. Optional location is not retained.",
+        "parameters": [],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "specialty": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "district": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "type": "object",
+                    "properties": {
+                      "lat": {
+                        "type": "number"
+                      },
+                      "lon": {
+                        "type": "number"
+                      }
+                    },
+                    "nullable": true
+                  },
+                  "free": {
+                    "type": "boolean"
+                  },
+                  "maxKm": {
+                    "type": "number",
+                    "nullable": true
+                  },
+                  "weights": {
+                    "type": "object",
+                    "properties": {
+                      "early": {
+                        "type": "number"
+                      },
+                      "capacity": {
+                        "type": "number"
+                      },
+                      "wait": {
+                        "type": "number"
+                      },
+                      "distance": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "sort": {
+                    "type": "string",
+                    "enum": [
+                      "early",
+                      "wait",
+                      "recommended",
+                      "distance"
+                    ]
+                  }
+                },
+                "required": [
+                  "specialty",
+                  "date"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "address": {
+                        "type": "string"
+                      },
+                      "doctor_id": {
+                        "type": "integer"
+                      },
+                      "doctor": {
+                        "type": "string"
+                      },
+                      "fee": {
+                        "type": "number"
+                      },
+                      "capacity": {
+                        "type": "integer"
+                      },
+                      "time": {
+                        "type": "string"
+                      },
+                      "early": {
+                        "type": "integer"
+                      },
+                      "distance": {
+                        "type": "number",
+                        "nullable": true
+                      },
+                      "wait": {
+                        "type": "integer",
+                        "nullable": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
     }
   },
   "components": {

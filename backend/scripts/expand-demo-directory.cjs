@@ -77,6 +77,10 @@ try {
     let added = 0;
     hospitalCodes.forEach((code, hospitalIndex) => {
       const hospital = findHospital.get(code);
+      // Approximate fictional map points only for the explicit synthetic directory.
+      const [lat,lon]=[[12.92,80.12],[12.69,79.98],[12.83,79.71],[13.14,79.91],[12.91,79.13],
+        [11.94,79.49],[13.07,80.25],[9.93,78.11],[11.02,76.96],[10.8,78.69]][hospitalIndex];
+      db.prepare('INSERT OR IGNORE INTO demo_locations VALUES (?,?,?)').run(hospital.id,lat,lon);
       const offered = hospital.type === 'MEDICAL_COLLEGE' ? college : district;
       for (const departmentCode of offered) assign.run(hospital.id, findDepartment.get(departmentCode).id);
       // 104 new profiles, alongside the six standard synthetic doctors.

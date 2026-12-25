@@ -53,4 +53,6 @@ router.get('/screen/events',limit('wall-events',180),(req,res)=>{
   const s=wall.resolve(req);
   stream(res,{doctor:s.doctor,date:today(),key:s.id},()=>wall.resolve(req)===s,()=>wall.snapshot(s));
 });
+const {suggest}=require('../services/hospitalSuggestions');
+router.post('/suggestions',auth,patient,limit('suggestions',30),(req,res)=>res.json(suggest(req.body)));
 module.exports=router;

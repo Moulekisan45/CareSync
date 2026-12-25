@@ -1,3 +1,4 @@
+import Suggestions from '../components/Suggestions';
 import { LoadingPanel } from '../components/Workspace';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -280,6 +281,8 @@ export default function DoctorsList() {
         )}
       </div>
 
+      <Suggestions key={JSON.stringify([specialty,date,district,availableTime])} specialty={specialty} date={date} time={availableTime} district={district}
+        view={id=>{setHospitalId(id);setDepartmentId('');setSearch('');fetchDoctors({hId:id,dId:'',spec:''});}}/>
       {(directoryError || departmentError) && <p role="alert" className="card">
         {t(directoryError ? 'Hospital directory unavailable.' : 'Department list unavailable.')}{' '}
         <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>{t("Retry")}</button>
@@ -302,7 +305,7 @@ export default function DoctorsList() {
             return (
               <div key={doc.profile_id} className="card directory-doctor flex flex-col justify-between">
                 <div>
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-semibold text-gray-900">{doc.name}</h3>
                       <p className="text-medical-600 font-medium text-sm">{doc.specialization || doc.department_name}</p>
@@ -311,7 +314,7 @@ export default function DoctorsList() {
                         <p className="text-xs text-gray-500 mt-0.5">{doc.hospital_name}</p>
                       )}
                     </div>
-                    <span className="bg-medical-50 text-medical-700 text-sm font-semibold px-3 py-1 rounded-full whitespace-nowrap">
+                    <span className="bg-medical-50 text-medical-700 text-sm font-semibold px-3 py-1 rounded-full max-w-full">
                       {doc.consultation_fee > 0 ? `₹${doc.consultation_fee} ${t("visit fee")}` : t('Free consultation')}
                     </span>
                   </div>
