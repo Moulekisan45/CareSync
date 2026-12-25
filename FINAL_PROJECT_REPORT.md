@@ -1,5 +1,9 @@
 # CareSync final project report
 
+## Patient flow addendum
+
+The [2.0 report](docs/FLOW_VERIFICATION.md) supersedes earlier test counts and API totals for this feature branch. The [design and walkthrough](docs/PATIENT_FLOW.md) explain implementation, safety boundaries and setup.
+
 Final release verification on 19 December 2026. Node 22.14.0 and synthetic data were used throughout.
 
 ## Executive summary

@@ -1,5 +1,7 @@
 # Synthetic demo
 
+For the expanded demo use the [fresh-database patient-flow command](PATIENT_FLOW.md#five-minute-demonstration). The older setup below remains available.
+
 From the CareSync repository root in PowerShell, run these commands in the backend terminal.
 
 ```powershell

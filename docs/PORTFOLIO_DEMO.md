@@ -1,5 +1,7 @@
 # Five-minute portfolio walkthrough
 
+For the 2.0 feature branch use the [five-minute patient-flow walkthrough](PATIENT_FLOW.md#five-minute-demonstration) and [synthetic captures](FLOW_VERIFICATION.md).
+
 Prepare the disposable synthetic demo database using the [demo guide](DEMO_GUIDE.md). Open the application in a local browser and use separate browser profiles for each role if useful. No real patient records are required.
 
 | Time | Demonstration |

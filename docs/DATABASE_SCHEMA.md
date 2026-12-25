@@ -1,5 +1,7 @@
 # Database schema
 
+Migration 009 adds `demo_locations`, `arrival_pass` and `flow_revision`, history indexes, scope invalidation and change triggers. [Relationship diagram](PATIENT_FLOW.md#data-relationships).
+
 The canonical definitions and indexes are in [migrations.js](../backend/db/migrations.js) and [database.js](../backend/db/database.js). Migration IDs 001–008 are recorded in `schema_migrations`. The release adds no migration.
 
 ```mermaid

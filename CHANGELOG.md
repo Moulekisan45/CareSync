@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased · Intelligent patient flow
+
+- Add wait ranges, scoped live updates, secure QR arrival and paired waiting-room displays with optional Tamil and English speech.
+- Rank available hospitals using directory and scheduling data. Add migration 009, synthetic fixtures, regression coverage and benchmark scripts.
+
 ## Fictional doctor directory and language improvements
 
 - Add an explicit, repeatable fictional demo directory command with 104 additional doctors and eight hospitals.

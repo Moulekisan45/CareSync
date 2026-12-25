@@ -1,5 +1,7 @@
 # Architecture and workflows
 
+See the [patient-flow diagrams and algorithms](PATIENT_FLOW.md) for scheduling reuse, queue revision streams, digest-bound check-in and paired displays.
+
 District hospitals need to balance walk-ins, online bookings and referrals while communicating about queues and changes. CareSync assigns work using existing daily schedules and quotas, keeps appointments and queue state consistent, and gives each role a scoped workspace.
 
 ```mermaid

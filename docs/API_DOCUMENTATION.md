@@ -1,8 +1,12 @@
 # API reference
 
+## Live patient flow
+
+The 88 paths include 10 operations under `/flow`. Patients use `/suggestions` and `/passes/{id}`. Reception and administrators use `/scan` and `/displays` with scoped management by doctor and session. `/live/{doctor}` takes a bearer header and, for patients, their own `appointment_id`. `/screen` and `/screen/events` require a `Display` authorization header instead of a JWT. See [event behavior and limits](PATIENT_FLOW.md).
+
 Doctor search accepts optional `specialization` text for name, specialty or plain-language care description, `specialty` for a formal specialty, `district` for a hospital location, `available_time` for an actual open time, plus `hospital_id`, `department_id` and `date`. The filters can be combined.
 
-The [OpenAPI 3.0.3 specification](../backend/docs/openapi.json) covers all 92 business API operations. Local Swagger UI is available at http://localhost:5000/api/docs in development and testing. Use Try it out with the disposable synthetic database, and Authorize with a short-lived token from the local login response for protected operations. Authorization and hospital scope remain enforced by the API. The UI and JSON are disabled in production and can be disabled in development with `CARESYNC_ENABLE_API_DOCS=false`. Examples are synthetic; contextual response objects may vary by role and workflow.
+The [OpenAPI 3.0.3 specification](../backend/docs/openapi.json) covers all 102 business API operations. Local Swagger UI is available at http://localhost:5000/api/docs in development and testing. Use Try it out with the disposable synthetic database, and Authorize with a short-lived token from the local login response for protected operations. Authorization and hospital scope remain enforced by the API. The UI and JSON are disabled in production and can be disabled in development with `CARESYNC_ENABLE_API_DOCS=false`. Examples are synthetic; contextual response objects may vary by role and workflow.
 
 All paths are under `/api`. Protected APIs accept `Authorization: Bearer <JWT>`. Authorization evaluates the current account role and assigned hospital. Patient records are scoped to the patient or an eligible operator. Scope and role may further restrict a collection or operation. Error bodies contain `error`.
 

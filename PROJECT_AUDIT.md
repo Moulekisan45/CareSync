@@ -1,5 +1,9 @@
 # CareSync project audit
 
+## Patient flow audit
+
+Authorization, replay, hospital reassignment, expiry, rollback and display privacy are covered in the [current verification report](docs/FLOW_VERIFICATION.md). The historical release counts below refer to earlier revisions.
+
 ## Fictional doctor directory expansion
 
 The optional demo command adds 104 doctors and eight hospitals to a freshly seeded disposable database. Repeating the command adds no records. The resulting 110 doctors span 14 formal specialties and 10 hospitals. Search accepts a name, formal specialty or plain-language care term alongside hospital, department, district and date filters. Public response privacy and hospital authorization remain covered by the backend suite. Qualification and spoken-language fields are absent from the current schema, so the directory does not claim those details. See [distribution and setup](docs/DOCTOR_DIRECTORY.md).

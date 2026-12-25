@@ -1,5 +1,7 @@
 # Testing and performance
 
+Run the [current verification commands](FLOW_VERIFICATION.md) with a built frontend. The existing browser command now includes the synthetic patient-flow journey. Historical measurements below apply to prior releases.
+
 ## Fictional doctor directory verification
 
 Run `node --test backend/tests/demoDirectory.test.js` and `npm.cmd run test:browser --prefix frontend` after building. The directory regression uses a new temporary SQLite database, expands it twice and checks 10 hospitals, 110 doctors, 14 specialties, search combinations, public response privacy, appointment availability and booking. The existing backend suite contains the hospital-scoped authorization checks. The updated four-role browser journey passed with the changed patient-facing waiting-list wording.

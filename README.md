@@ -1,5 +1,9 @@
 # CareSync
 
+**CareSync 2.0** · [Launch the patient-flow demo](docs/PATIENT_FLOW.md) · [Measurements and screenshots](docs/FLOW_VERIFICATION.md)
+
+Compare available hospitals, present a temporary arrival code, follow a live wait range and pair a bilingual waiting-room screen. All five capabilities use the existing appointment and clinical workflows.
+
 [![CareSync CI](https://github.com/Moulekisan45/CareSync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Moulekisan45/CareSync/actions/workflows/ci.yml)
 
 ![CareSync landing page](docs/screenshots/landing.jpg)
@@ -13,6 +17,13 @@ CareSync is an academic and portfolio demonstration using synthetic records and 
 ## Problem and approach
 
 A hospital needs to admit walk-ins and honor online and referral bookings within the same clinic schedule. CareSync applies the same capacity rules across these channels and connects booking, check-in, consultation and follow-up.
+
+## Following a visit in CareSync 2.0
+
+- Compare eligible hospitals by visit time, current wait when available, optional straight-line distance and remaining capacity. Missing information earns no points. A recommendation describes logistics, never clinical quality.
+- Patients can revoke a private arrival QR code. It expires within 15 minutes. The server stores its digest and checks the visit, date, payment and reception desk before atomic check-in. Scanning twice cannot issue a second queue entry.
+- Wait ranges use configured consultation duration. A historical median lagged behind a synthetic change in visit length. The configured estimate averaged 11.78 minutes of absolute error on 18 held-out cases. Independent real-world validation is still needed.
+- Server-sent events deliver queue snapshots. The server checks for committed changes once per second. Paired screens show queue numbers without patient names and can announce them in English or Tamil where local voices exist.
 
 ## Workspaces
 
@@ -31,7 +42,7 @@ A hospital needs to admit walk-ins and honor online and referral bookings within
 - The FIFO waitlist offers a timed hold to the oldest eligible entry. Persistent jobs handle expiry and advance the list.
 - JWT authentication reloads the current role and hospital assignment. Protected routes enforce hospital scope or ownership. Public queue views omit patient identities. Public doctor listings and profiles omit private contact, account and authentication fields.
 - Appointment cancellation uses exact reminder keys for both reminder intervals, so it leaves other appointments' reminders intact.
-- Eight SQLite migrations support incremental upgrades. The regression suite checks legacy record preservation, WAL restoration and foreign-key integrity.
+- Nine SQLite migrations support incremental upgrades. The regression suite checks legacy record preservation, WAL restoration and foreign-key integrity.
 
 React, Vite and Tailwind CSS power the frontend. Express serves the API and built frontend. SQLite runs through Node.js’s `node:sqlite` with WAL enabled. Protected dashboards load on demand after the role guard. See the [architecture diagrams](docs/ARCHITECTURE.md) and [database schema](docs/DATABASE_SCHEMA.md).
 
@@ -48,10 +59,8 @@ npm.cmd run build --prefix frontend
 if ($LASTEXITCODE) { throw 'Build failed' }
 $env:NODE_ENV = 'development'
 $env:CARESYNC_DB_PATH = Join-Path ([IO.Path]::GetTempPath()) ('caresync-directory-' + [guid]::NewGuid().ToString('N') + '.db')
-npm.cmd run seed --prefix backend
-if ($LASTEXITCODE) { throw 'Seed failed' }
-node backend/scripts/expand-demo-directory.cjs
-if ($LASTEXITCODE) { throw 'Expansion failed' }
+node backend/scripts/flow-demo.cjs
+if ($LASTEXITCODE) { throw 'Demo creation failed' }
 node -e "require('./backend/server').createApp({dbPath:process.env.CARESYNC_DB_PATH,startJobs:true}).listen(5000,'127.0.0.1')"
 ```
 
@@ -72,9 +81,13 @@ Run the local benchmark with `node backend/scripts/scheduling-benchmark.cjs`. It
 
 ## Local containers and interactive API
 
-Follow the [Docker Compose guide](docs/CONTAINERS.md) for a loopback-only demo with persistent SQLite storage. During development, explore the 92 business API operations at http://localhost:5000/api/docs and download the [OpenAPI specification](backend/docs/openapi.json). The interactive documentation is disabled in production.
+Follow the [Docker Compose guide](docs/CONTAINERS.md) for a loopback-only demo with persistent SQLite storage. During development, explore the 102 business API operations at http://localhost:5000/api/docs and download the [OpenAPI specification](backend/docs/openapi.json). The interactive documentation is disabled in production.
+
+The local 2.0 verification covered 64 backend tests, 5 frontend tests and both browser journeys. Run `node backend/scripts/flow-benchmark.cjs` for the synthetic queue and arrival workload and `node backend/scripts/wait-evaluation.cjs` for the estimator comparison. See the [benchmark protocol](docs/FLOW_VERIFICATION.md) for timing definitions and optional accessibility and QR tooling.
 
 ## Release status
+
+Physical camera scanning, audible Tamil pronunciation and Docker execution remain unverified. Automated accessibility checks alone cannot establish WCAG compliance.
 
 CareSync is ready for academic and portfolio demonstrations with synthetic data. In-app notifications, free consultations and counter payments are implemented. Test OTP, simulated messaging and sandbox checkout use mock providers. Live OTP, SMS, email and payment integrations, operational acceptance and an independent security review remain production requirements.
 

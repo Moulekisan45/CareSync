@@ -1,5 +1,9 @@
 # CareSync roadmap
 
+## 2.0 demonstration
+
+Implemented the [patient flow features](docs/PATIENT_FLOW.md). Pending work includes external estimator validation, device-level camera and Tamil voice verification, a shared display session store for multiple instances and independent privacy and accessibility reviews.
+
 ## Doctor directory demonstration
 
 - [x] Add an opt-in synthetic expansion with 110 doctors across 10 hospitals.

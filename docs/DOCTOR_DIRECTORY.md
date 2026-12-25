@@ -1,5 +1,7 @@
 # Fictional doctor directory
 
+[Patient-flow mode](PATIENT_FLOW.md) preserves the expanded directory and adds fictional coordinates and clinic activity. Recommendations use exact specialty aliases, district address, available times and online capacity. No external map service is required.
+
 The optional demo expansion adds 104 fictional doctors and eight fictional hospitals to a newly seeded disposable database. The result has 110 doctors across 10 hospitals. The expansion command can run again without duplicating records. It verifies the standard synthetic seed and refuses production mode.
 
 From the repository root in PowerShell:

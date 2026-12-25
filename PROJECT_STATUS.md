@@ -1,5 +1,9 @@
 # CareSync project status
 
+## CareSync 2.0 feature branch
+
+Five patient-flow features are available for synthetic demonstration. See [current checks and limitations](docs/FLOW_VERIFICATION.md). Earlier milestones follow.
+
 The optional fictional doctor directory expansion provides 110 doctors at 10 demo hospitals on a fresh synthetic database. It preserves the original database and requires an explicit command. The Find a Doctor page now has combined filters, a result count, pagination and plain-language specialty descriptions. [Setup and distribution](docs/DOCTOR_DIRECTORY.md).
 
 Release verification covers all six development phases. Four role-specific workspaces share the Express API and SQLite data model.
