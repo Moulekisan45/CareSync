@@ -4146,7 +4146,7 @@
           "queue"
         ],
         "summary": "Public anonymized queue plus signed-in owner's token",
-        "description": "Access: optional. Applicable ownership and hospital-scope checks are enforced by the API.",
+        "description": "Access: optional. Applicable ownership and hospital-scope checks are enforced by the API. Patient my_status includes state and a nullable advisory estimate in minutes for checked-in visits. No guarantee of service time.",
         "x-roles": [
           "optional"
         ],
@@ -4176,6 +4176,14 @@
               "format": "date"
             },
             "example": "2099-01-05"
+          },
+          {
+            "name": "appointment_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Own visit ID required for patient streams. Selects one family appointment."
           }
         ],
         "responses": {
@@ -7811,6 +7819,744 @@
           }
         }
       }
+    },
+    "/flow/live/{doctor}": {
+      "get": {
+        "summary": "Today only. Own visit for patients, scoped clinic invalidations for staff, doctor or admin.",
+        "parameters": [
+          {
+            "name": "doctor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "appointment_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Own visit ID required for patient streams. Selects one family appointment."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE data JSON. Snapshot on reconnect, queue.changed on revision, refresh at 30 seconds. Access expiry or visit end can terminate the stream with a type-only ended signal.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "doctor_id": {
+                          "type": "integer"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "doctor_name": {
+                          "type": "string"
+                        },
+                        "currently_serving_token": {
+                          "type": "string"
+                        },
+                        "waiting_count": {
+                          "type": "integer"
+                        },
+                        "queue_paused": {
+                          "type": "boolean"
+                        },
+                        "my_status": {
+                          "type": "object",
+                          "properties": {
+                            "token_number": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "patients_ahead": {
+                              "type": "integer"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            },
+                            "estimate": {
+                              "type": "object",
+                              "properties": {
+                                "min": {
+                                  "type": "integer"
+                                },
+                                "max": {
+                                  "type": "integer"
+                                },
+                                "start": {
+                                  "type": "string"
+                                },
+                                "minutes": {
+                                  "type": "integer"
+                                },
+                                "basis": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            }
+                          },
+                          "nullable": true
+                        },
+                        "hospital_id": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
+    },
+    "/flow/passes/{id}": {
+      "post": {
+        "summary": "Patient owner replaces code for confirmed visit. Expires within 15 minutes. Show only at reception.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "expires": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Patient owner revokes code",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
+    },
+    "/flow/scan": {
+      "post": {
+        "summary": "Hospital staff or admin preview or confirm today. Repeat confirmations return the existing number.",
+        "parameters": [],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hospital": {
+                      "type": "string"
+                    },
+                    "department": {
+                      "type": "string"
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string"
+                    },
+                    "already_checked_in": {
+                      "type": "boolean"
+                    },
+                    "number": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "First check-in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hospital": {
+                      "type": "string"
+                    },
+                    "department": {
+                      "type": "string"
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string"
+                    },
+                    "already_checked_in": {
+                      "type": "boolean"
+                    },
+                    "number": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
+    },
+    "/flow/displays": {
+      "post": {
+        "summary": "Staff or admin pair one scoped clinic and room until midnight IST or eight hours, whichever comes first.",
+        "parameters": [],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "doctor_id": {
+                    "type": "integer"
+                  },
+                  "room": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "doctor_id",
+                  "room"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "expires": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
+    },
+    "/flow/displays/{doctor}": {
+      "get": {
+        "summary": "Scoped staff or admin list active displays",
+        "parameters": [
+          {
+            "name": "doctor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "room": {
+                        "type": "integer"
+                      },
+                      "expires": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
+    },
+    "/flow/displays/{doctor}/{id}": {
+      "delete": {
+        "summary": "Scoped staff or admin revoke a display",
+        "parameters": [
+          {
+            "name": "doctor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "room": {
+                        "type": "integer"
+                      },
+                      "expires": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
+    },
+    "/flow/screen": {
+      "get": {
+        "summary": "Paired room snapshot only",
+        "parameters": [],
+        "security": [
+          {
+            "display": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "integer"
+                    },
+                    "current": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "hospital": {
+                      "type": "string"
+                    },
+                    "department": {
+                      "type": "string"
+                    },
+                    "call": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "time": {
+                          "type": "string"
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "expires": {
+                      "type": "integer"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "recent": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "upcoming": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
+    },
+    "/flow/screen/events": {
+      "get": {
+        "summary": "Paired room updates only",
+        "parameters": [],
+        "security": [
+          {
+            "display": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE data JSON. Snapshot on reconnect, queue.changed on revision, refresh at 30 seconds.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "room": {
+                          "type": "integer"
+                        },
+                        "current": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "hospital": {
+                          "type": "string"
+                        },
+                        "department": {
+                          "type": "string"
+                        },
+                        "call": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "time": {
+                              "type": "string"
+                            }
+                          },
+                          "nullable": true
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "expires": {
+                          "type": "integer"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "recent": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "upcoming": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Outside scope or expired"
+          },
+          "409": {
+            "description": "Visit unavailable"
+          },
+          "429": {
+            "description": "Rate or connection limit"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7825,6 +8571,12 @@
         "in": "header",
         "name": "X-CareSync-Webhook-Signature",
         "description": "Sandbox only. Provide the HMAC signature of the exact raw JSON body."
+      },
+      "display": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Display followed by a space and the private short-lived pairing code. Memory only."
       }
     },
     "schemas": {

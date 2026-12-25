@@ -702,6 +702,49 @@ const migrations = [
         `);
       })();
     }
+  },
+  {
+    id: '009_patient_flow',
+    up(db) {
+      db.transaction(() => {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS demo_locations (hospital_id INTEGER PRIMARY KEY REFERENCES hospitals(id) ON DELETE CASCADE, lat REAL NOT NULL, lon REAL NOT NULL);
+          CREATE TABLE IF NOT EXISTS flow_revision (
+            doctor_id INTEGER REFERENCES doctor_profiles(id) ON DELETE CASCADE,
+            queue_date TEXT NOT NULL, revision INTEGER NOT NULL,
+            PRIMARY KEY(doctor_id,queue_date)
+          );
+          CREATE TABLE IF NOT EXISTS arrival_pass (
+            appointment_id INTEGER PRIMARY KEY REFERENCES appointments(id) ON DELETE CASCADE,
+            digest TEXT UNIQUE NOT NULL, hospital_id INTEGER NOT NULL REFERENCES hospitals(id),
+            doctor_id INTEGER NOT NULL REFERENCES doctor_profiles(id), visit_date TEXT NOT NULL,
+            visit_time TEXT NOT NULL, patient_id INTEGER NOT NULL REFERENCES users(id),
+            expires INTEGER NOT NULL, used INTEGER
+          );
+          CREATE TRIGGER IF NOT EXISTS invalidate_pass AFTER UPDATE OF status,hospital_id,doctor_id,appointment_date,time_slot,patient_id ON appointments
+            WHEN NEW.status NOT IN ('confirmed','checked_in','in_consultation')
+              OR OLD.hospital_id IS NOT NEW.hospital_id OR OLD.doctor_id IS NOT NEW.doctor_id
+              OR OLD.patient_id IS NOT NEW.patient_id OR OLD.appointment_date IS NOT NEW.appointment_date OR OLD.time_slot IS NOT NEW.time_slot
+            BEGIN DELETE FROM arrival_pass WHERE appointment_id=OLD.id; END;
+            CREATE INDEX IF NOT EXISTS flow_history ON appointments(hospital_id,doctor_id,actual_end_at);
+          CREATE INDEX IF NOT EXISTS flow_department ON appointments(hospital_id,department_id,actual_end_at);
+        `);
+        for (const [table, day, events] of [
+          ['opd_queue','queue_date',['INSERT','UPDATE OF status,priority_score,source','DELETE']],
+          ['appointments','appointment_date',['UPDATE OF status,delay_mins']],
+          ['opd_queue_pauses','queue_date',['INSERT','UPDATE','DELETE']]
+        ]) {
+          for(const event of events) {
+            const ref=event==='DELETE'?'OLD':'NEW';
+            db.exec(`CREATE TRIGGER IF NOT EXISTS flow_${table}_${event.split(' ')[0]} AFTER ${event} ON ${table}
+              BEGIN
+                INSERT INTO flow_revision VALUES (${ref}.doctor_id,${ref}.${day},1)
+                ON CONFLICT(doctor_id,queue_date) DO UPDATE SET revision=revision+1;
+              END;`);
+          }
+        }
+      })();
+    }
   }
 ];
 

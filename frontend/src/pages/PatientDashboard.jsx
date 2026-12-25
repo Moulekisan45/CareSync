@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+const ArrivalCode=lazy(()=>import('../components/ArrivalCode'));
 import PatientQueue from '../components/PatientQueue';
 import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useRef, useState } from 'react';
@@ -30,7 +32,7 @@ function formatTime(value) {
   return Number.isNaN(date.getTime()) ? value : dateTime.format(date) + ' IST';
 }
 
-function Appointments({ appointments, run, pending }) {
+function Appointments({ appointments, run, pending, refreshVisits }) {
   const { t } = useAuth();
   const [action, setAction] = useState(null);
   const [reason, setReason] = useState('');
@@ -51,13 +53,14 @@ function Appointments({ appointments, run, pending }) {
     });
   }
   const today = getHospitalTodayDateStr();
+  const [qr,setQr]=useState(null);
   const upcoming = [];
   const earlier = [];
-  const clinics = new Set();
+  const clinics = [];
   for (const item of appointments) {
     if (item.appointment_date >= today && ['pending', 'confirmed', 'checked_in', 'in_consultation'].includes(item.status)) {
       upcoming.push(item);
-      if (item.appointment_date === today) clinics.add(item.doctor_id);
+      if (item.appointment_date === today) clinics.push(item);
     } else {
       earlier.push(item);
     }
@@ -81,6 +84,7 @@ function Appointments({ appointments, run, pending }) {
         {item.estimated_time_slot && item.estimated_time_slot !== item.time_slot && <p className="text-sm text-gray-700">{t("Estimated time")} {item.estimated_time_slot} IST</p>}
         {item.payment_status && <p className="text-sm text-gray-700 capitalize">{t("Payment")} {t(statusText(item.payment_status))}</p>}
         {request && <p className="text-sm font-medium text-medical-800 capitalize">{t("Late cancellation request")} {t(statusText(request))}</p>}
+        {item.status==='confirmed' && item.appointment_date>=today && <button type="button" className="btn-secondary" onClick={()=>setQr(item)}>{t('Arrival code')}</button>}
         {canCancel && request !== 'PENDING' && !open && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary text-sm" disabled={pending}
@@ -126,7 +130,8 @@ function Appointments({ appointments, run, pending }) {
     <div className="space-y-6">
       <section className="space-y-3">
         <h2 className="text-xl font-bold text-gray-900">{t("Upcoming visits")}</h2>
-        {clinicsToday.map(id => <PatientQueue key={id} doctorId={id} date={today} />)}
+        {qr && upcoming.some(item=>item.id===qr.id && item.status==="confirmed") && <Suspense fallback={<p role="status">{t("Loading")}</p>}><ArrivalCode visit={qr} onClose={()=>setQr(null)}/></Suspense>}
+        {clinicsToday.map(item => <PatientQueue person={item.family_member_name} refreshVisits={refreshVisits} key={item.id} appointment={item.id} doctorId={item.doctor_id} date={today} />)}
         {upcoming.length ? <div className="appointment-grid">{[...upcoming].reverse().map(appointmentCard)}</div> : <p className="card text-gray-600">{t("No upcoming visits.")}</p>}
       </section>
       {earlier.length > 0 && <section className="space-y-3"><h2 className="text-xl font-bold text-gray-900">{t("Appointment history")}</h2><div className="appointment-grid">{earlier.map(appointmentCard)}</div></section>}
@@ -350,7 +355,7 @@ export default function PatientDashboard() {
       {loadError?.view === view && <p role="alert" className="text-sm text-red-700">{t(loadError.text)}{' '}
         <button className="underline" onClick={() => setRefresh(previous => previous + 1)}>{t("Retry")}</button></p>}
       {!data && loadError?.view !== view && <LoadingPanel>{t("Loading")} {t(views[view].label)}…</LoadingPanel>}
-      {data && view === 'appointments' && <Appointments appointments={data[0].appointments} {...actions} />}
+      {data && view === 'appointments' && <Appointments refreshVisits={()=>setRefresh(n=>n+1)} appointments={data[0].appointments} {...actions} />}
       {data && view === 'offers' && <Offers waitlist={data[0].waiting_list} reschedules={data[1]} sandboxOnline={data[2].sandbox_online} {...actions} />}
       {data && view === 'family' && <Family members={data[0].family_members} {...actions} />}
       {data && view === 'referrals' && <PatientReferrals referrals={data[0].referrals} recommendations={data[1].recommendations} />}

@@ -1,3 +1,4 @@
+import DisplaySetup from '../components/DisplaySetup';
 import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -182,6 +183,7 @@ export default function AdminDashboard() {
 
     </header>
 
+    {hospital && view==="overview" && <DisplaySetup hospital={hospital} key={hospital}/>}
     <DashboardMessage {...feedback} />
     <div className="flex flex-wrap items-end gap-3">
       {global && <label className="block text-sm font-medium">Hospital<select className="input-field mt-1" value={hospital} onChange={event => { setHospital(event.target.value); setDepartment(''); setFeedback({}); }}>

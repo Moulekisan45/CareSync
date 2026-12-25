@@ -1,3 +1,6 @@
+import ScanArrival from '../components/ScanArrival';
+import DisplaySetup from '../components/DisplaySetup';
+import { subscribe } from '../utils/flowStream';
 import { DashboardStats } from '../components/DashboardParts';
 import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useState } from 'react';
@@ -25,7 +28,7 @@ function QueueCard({ entry, children }) {
 }
 
 export default function StaffOpdDashboard() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const hospitalId = user.hospital_id;
   const [hospital, setHospital] = useState(null);
   const [departments, setDepartments] = useState([]);
@@ -108,14 +111,16 @@ export default function StaffOpdDashboard() {
       }
     }
 
+    let connected=false;
+    const stop=date===getHospitalTodayDateStr()?subscribe('live/'+doctorId,'Bearer '+token,e=>{if(e.type==='queue.changed'||(connected && e.type==='snapshot'))loadQueue();connected=true;},()=>{}):null;
     document.addEventListener('visibilitychange', loadQueue);
     loadQueue();
     return () => {
-      controller.abort();
+      stop?.();controller.abort();
       clearTimeout(timeout);
       document.removeEventListener('visibilitychange', loadQueue);
     };
-  }, [doctorId, date, refresh]);
+  }, [doctorId, date, refresh, token]);
 
   function refreshQueue() {
     setRefresh(value => value + 1);
@@ -219,6 +224,8 @@ export default function StaffOpdDashboard() {
             {doctorError && <p className="text-sm text-red-700 sm:col-span-3" role="alert">{doctorError} <button className="underline" onClick={() => setRetryDoctors(value => value + 1)}>Retry</button></p>}
           </section>
 
+          <ScanArrival onDone={refreshQueue}/>
+          {doctorId && <DisplaySetup key={doctorId} doctorId={doctorId}/>}
           {queue && (
             <DashboardStats className="opd-stats grid grid-cols-2 gap-3 lg:grid-cols-5" label="Daily OPD figures" items={[
                 ['Daily capacity', schedule?.capacity?.max_daily_capacity ?? 0],

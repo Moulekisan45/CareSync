@@ -42,7 +42,7 @@ test('legacy four-table SQLite upgrades and preserves linked synthetic records',
       '005_hospitals_departments_capacity_rbac',
       '006_hospital_scope_for_operational_records',
       '007_daily_opd_queue_pauses',
-      '008_clinical_administration'
+      '008_clinical_administration', '009_patient_flow'
     ]);
     assert.equal(db.prepare('SELECT diagnosis FROM prescriptions WHERE id = 5 AND appointment_id = 4').get().diagnosis,'Fixture diagnosis');
     assert.ok(db.prepare('SELECT hospital_id FROM appointments WHERE id = 4').get().hospital_id);

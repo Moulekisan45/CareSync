@@ -184,3 +184,11 @@ input,select,textarea,.grid>*,.flex>label{min-width:0;max-width:100%}
   .topbar-inner { padding-block: 6px; }
   .public-nav .btn-primary, .public-nav .btn-secondary { padding-inline: 7px; font-size: .8rem; }
 }
+
+@media print {
+  body:has(dialog[open]) #root > div > :not(main), body:has(dialog[open]) main :not(:has(dialog)):not(dialog,dialog *) { display:none; }
+  dialog[open] { position:static; max-height:none; border:0; }
+  dialog button, dialog details { display:none !important; }
+}
+[data-flow] summary, .card > summary { min-height: 44px; padding-block: 10px; }
+.directory-doctor { min-width: 0; overflow-wrap: anywhere; }

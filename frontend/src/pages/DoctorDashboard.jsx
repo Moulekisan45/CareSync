@@ -1,3 +1,4 @@
+import { subscribe } from '../utils/flowStream';
 import Workspace, { LoadingPanel } from '../components/Workspace';
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
@@ -14,7 +15,7 @@ const visitFilters = [['all', 'All appointments'], ['pending', 'Pending and conf
 const queueIsActive = entry => entry.appointment_id == null || ['checked_in', 'in_consultation'].includes(entry.appointment_status);
 
 export default function DoctorDashboard() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const [view, setView] = useState('clinic');
   const [date, setDate] = useState(getHospitalTodayDateStr);
   const [filter, setFilter] = useState('all');
@@ -51,9 +52,11 @@ export default function DoctorDashboard() {
     }
     load();
     const timer = view === 'clinic' ? setInterval(load, 15000) : null;
+    let connected=false;
+    const stop=view==='clinic' && date===getHospitalTodayDateStr()?subscribe('live/'+doctor.id,'Bearer '+token,e=>{if(e.type==='queue.changed'||(connected && e.type==='snapshot'))load();connected=true;},()=>{}):null;
     document.addEventListener('visibilitychange', load);
-    return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', load); };
-  }, [date, doctor?.id, view, refresh]);
+    return () => { stop?.();controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', load); };
+  }, [date, doctor?.id, view, refresh, token]);
 
   const results = snapshot?.view === view && snapshot.date === date ? snapshot.results : null;
   const error = loadError?.view === view && loadError.date === date ? loadError.message : null;

@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
@@ -8,6 +8,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
+const QueueDisplay=lazy(()=>import('./pages/QueueDisplay'));
 const DoctorsList = lazy(() => import('./pages/DoctorsList'));
 const BookAppointment = lazy(() => import('./pages/BookAppointment'));
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
@@ -20,7 +21,8 @@ const HospitalHub = lazy(() => import('./pages/HospitalHub'));
 export default function App() {
   const { user, loading } = useAuth();
 
-  const { state } = useLocation();
+  const { state, pathname } = useLocation();
+  if(pathname==='/queue-display')return <Suspense fallback={<p role='status'>Loading…</p>}><QueueDisplay/></Suspense>;
   const dashboard = user?.role === 'staff' ? '/staff/opd' : '/' + (user?.role || 'patient') + '/dashboard';
   const loginDestination = user?.role === 'patient' && /^\/(?:book\/\d+|doctors|hub|prescriptions)(?:\?|$)/.test(state?.returnPath || '')
     ? state.returnPath : dashboard;
@@ -39,7 +41,7 @@ export default function App() {
       <Navbar />
       <Toaster position="bottom-center" toastOptions={{ duration: 3200, style: { color: "#123e3b", border: "1px solid #c8dbd3" } }} />
       <main id="main-content" tabIndex={-1}>
-        <Routes>
+        <Suspense fallback={<p role="status">Loading…</p>}><Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={user ? <Navigate to={loginDestination} replace /> : <Login />} />
           <Route path="/register" element={user ? <Navigate to={dashboard} replace /> : <Register />} />
@@ -80,7 +82,7 @@ export default function App() {
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
+        </Routes></Suspense>
       </main>
     </div>
   );

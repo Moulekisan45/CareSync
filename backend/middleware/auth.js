@@ -117,6 +117,7 @@ function requirePatientFamilyMember(db, patientId, familyMemberId) {
 }
 
 module.exports = {
+  readIdentity,
   authenticateToken, authorizeRole, optionalAuth, JWT_SECRET,
   hasHospitalAccess, hasAppointmentAccess, requireAccess,
   resolveScopedHospitalId, requireHospitalParam, requireDoctorAccess, requirePatientFamilyMember

@@ -435,7 +435,7 @@ function callNextPatient({ doctorId, queueDate, actor, ipAddress }) {
 /**
  * Returns anonymized live OPD queue status for patients (never reveals other patients' identities).
  */
-function getLiveQueueStatus(doctorId, queueDate = null, requesterUserId = null) {
+function getLiveQueueStatus(doctorId, queueDate = null, requesterUserId = null, appointmentId = null) {
   const db = getDB();
   const targetDate = queueDate || getHospitalTodayDateStr();
 
@@ -473,16 +473,22 @@ function getLiveQueueStatus(doctorId, queueDate = null, requesterUserId = null) 
   let myStatus = null;
   if (requesterUserId) {
     const mine = db.prepare(`
-      SELECT id, token_number, status, estimated_wait_mins, source
+      SELECT id, token_number, status, estimated_wait_mins, source, appointment_id
       FROM opd_queue
-      WHERE doctor_id = ? AND queue_date = ? AND hospital_id IS ? AND patient_id = ?
+      WHERE doctor_id = ? AND queue_date = ? AND hospital_id IS ? AND patient_id = ? AND (? IS NULL OR appointment_id=?) AND ${ACTIVE_QUEUE_APPOINTMENT}
       ORDER BY id DESC LIMIT 1
-    `).get(doctorId, targetDate, doctor.hospital_id, requesterUserId);
+    `).get(doctorId, targetDate, doctor.hospital_id, requesterUserId, appointmentId, appointmentId);
 
     if (mine) {
       const idx = waiting.findIndex((w) => w.id === mine.id);
+      const delayed = db.prepare('SELECT delay_mins, start_minute FROM appointments WHERE id=?').get(mine.appointment_id);
+      const minute = Math.floor((Date.now()/60000+330)%1440);
+      const delay = delayed?.delay_mins>0 ? Math.max(0, delayed.start_minute+delayed.delay_mins-minute) : 0;
+      const timing = require('./waitEstimate').estimate(db, doctorId, targetDate, idx,
+        Boolean(getQueuePause(db,doctorId,doctor.hospital_id,targetDate)), Date.now(), delay);
+      delete mine.appointment_id;
       myStatus = {
-        ...mine,
+        ...mine, ...timing, estimated_wait_mins: timing.estimate?.minutes ?? null,
         patients_ahead: idx >= 0 ? idx : 0
       };
     }
@@ -503,7 +509,7 @@ function getLiveQueueStatus(doctorId, queueDate = null, requesterUserId = null) 
 
 module.exports = {
   recalculateQueueWaitTimes,
-  checkInAppointment,
+  checkInWithinTransaction, ACTIVE_QUEUE_APPOINTMENT, checkInAppointment,
   registerWalkIn,
   insertEmergency,
   changeQueuePause,

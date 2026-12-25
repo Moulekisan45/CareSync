@@ -15,6 +15,7 @@ const doctorRoutes = require('./routes/doctors');
 const appointmentRoutes = require('./routes/appointments');
 const prescriptionRoutes = require('./routes/prescriptions');
 const waitlistRoutes = require('./routes/waitlist');
+const flowRoutes = require('./routes/flow');
 const queueRoutes = require('./routes/queue');
 const leaveRoutes = require('./routes/leaves');
 const paymentRoutes = require('./routes/payments');
@@ -33,7 +34,7 @@ function createApp({ dbPath = null, startJobs = false } = {}) {
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+      'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(self)'
     });
     if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
     if (/^\/api(?:\/|$)/i.test(req.path)) res.set('Cache-Control', 'no-store');
@@ -74,6 +75,7 @@ function createApp({ dbPath = null, startJobs = false } = {}) {
   app.use('/api/appointments', appointmentRoutes);
   app.use('/api/prescriptions', prescriptionRoutes);
   app.use('/api/waitlist', waitlistRoutes);
+  app.use('/api/flow', flowRoutes);
   app.use('/api/queue', queueRoutes);
   app.use('/api', leaveRoutes); // /api/leaves, /api/reschedules
   app.use('/api/payments', paymentRoutes);
@@ -105,10 +107,13 @@ function createApp({ dbPath = null, startJobs = false } = {}) {
 if (require.main === module) {
   const PORT = process.env.PORT || 5000;
   const app = createApp({ startJobs: true });
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`\n🏥 CareSync Government Hospital Server running on http://localhost:${PORT}`);
     console.log(`   API Health: http://localhost:${PORT}/api/health\n`);
   });
+  const shutdown = () => { require('./services/flowStream').stopStreams(); server.close(() => process.exit(0)); };
+  process.once('SIGINT',shutdown);
+  process.once('SIGTERM',shutdown);
 }
 
 module.exports = { createApp };

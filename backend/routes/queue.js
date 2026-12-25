@@ -217,7 +217,7 @@ router.get('/doctor/:doctorId', authenticateToken, clinicalRoles, (req, res) => 
 
 router.get('/live/:doctorId', optionalAuth, (req, res) => {
   sendOutcome(res, getLiveQueueStatus(
-    requiredId(req.params.doctorId, 'Doctor'), queueDay(req.query.date), req.user?.id || null
+    requiredId(req.params.doctorId, 'Doctor'), queueDay(req.query.date), req.user?.id || null, req.query.appointment_id ? requiredId(req.query.appointment_id, "Appointment") : null
   ));
 });
 
