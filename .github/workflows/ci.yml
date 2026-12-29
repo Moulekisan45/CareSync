@@ -2,7 +2,7 @@ name: CareSync CI
 
 on:
   push:
-    branches: [master, feature/intelligent-patient-flow]
+    branches: [master, feature/intelligent-patient-flow, feature/integrated-hospital-care]
   pull_request:
     branches: [master]
   workflow_dispatch:

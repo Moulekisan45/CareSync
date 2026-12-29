@@ -38,7 +38,7 @@ export function AuthProvider({ children }) {
   }
 
   const [guestLanguage, setGuestLanguage] = useState('en');
-  const language = user ? (user.role === 'patient' ? user.preferred_language : 'en') : guestLanguage;
+  const language = user ? (user.preferred_language || 'en') : guestLanguage;
   const t = label => patientText(label, language);
   useEffect(() => { document.documentElement.lang = language || 'en'; }, [language]);
   const updateLanguage = next => setUser(current => current && ({ ...current, preferred_language: next }));

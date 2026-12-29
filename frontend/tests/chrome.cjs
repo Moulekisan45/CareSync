@@ -114,7 +114,7 @@ async function openChrome(profile) {
       async close() {
         try { socket.send(JSON.stringify({ id: ++seq, method: 'Browser.close' })); } catch {}
         await Promise.race([exit, sleep(2000)]);
-        if (chrome.exitCode === null) chrome.kill();
+        if (chrome.exitCode === null) { chrome.kill(); await exit; }
         socket.close();
       }
     };

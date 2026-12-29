@@ -8,6 +8,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
+const Care=lazy(()=>import('./pages/Care'));
 const QueueDisplay=lazy(()=>import('./pages/QueueDisplay'));
 const DoctorsList = lazy(() => import('./pages/DoctorsList'));
 const BookAppointment = lazy(() => import('./pages/BookAppointment'));
@@ -72,7 +73,7 @@ export default function App() {
             <ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>
           } />
 
-          {/* Shared Routes */}
+          {['pharmacist','laboratory','doctor','patient','admin'].map(role=><Route key={role} path={'/'+role+(['laboratory','pharmacist'].includes(role)?'/dashboard':'/care')} element={<ProtectedRoute role={role}><Care key={user?.id}/></ProtectedRoute>}/>)}
           <Route path="/prescriptions" element={
             <ProtectedRoute><Prescriptions /></ProtectedRoute>
           } />

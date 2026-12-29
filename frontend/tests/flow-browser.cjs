@@ -47,7 +47,13 @@ async function run(){
     await c.visit(f.baseUrl+url);
     return c;
   }
-  const p=await open(f.patient,'/doctors');
+  const pw=crypto.randomUUID();
+  f.db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(require('../../backend/node_modules/bcryptjs').hashSync(pw,4),f.patient);
+  const p=await open(null,'/login');
+  await p.fill('#login-email',f.db.prepare('SELECT email FROM users WHERE id=?').get(f.patient).email);
+  await p.fill('#login-password',pw);
+  await p.click('Sign In','form button');await p.see('Logout');
+  await p.visit(f.baseUrl+'/doctors');
   console.log('Local browser speech languages:',await p.evaluate("window.speechSynthesis?.getVoices().filter(v=>v.localService).map(v=>v.lang)"));
   await p.fill('#specialty-filter','General Medicine');
   await p.click('Find the right hospital for your visit','summary');
@@ -178,8 +184,28 @@ async function run(){
   await d.click('Write prescription','[data-test-visit] button');
   await d.fill('textarea[name=diagnosis]','Synthetic flow record');
   await d.fill('textarea[name=medicines]','Fixture only');
+  const pharmacy=require('../../backend/services/pharmacy');
+  const actor={id:f.staff,hospital_id:f.h};
+  const medicine=pharmacy.catalog(actor,{kind:'medicine',name:'Fictional',unit:'pieces',form:'demo',strength:'A'}).id;
+  pharmacy.receive(actor,{medicine,lot:'DEMO',quantity:4,expires:'2099-01-01'});
+  const test=pharmacy.catalog(actor,{kind:'test',name:'Synthetic test',unit:'demo',sample:'synthetic',category:'demo',minutes:10}).id;
+  await d.evaluate("document.querySelector('.clinical-form input[type=checkbox]').click();true");
+  await d.fill('input[name=medicine]',medicine);
+  await d.fill('input[name=quantity]',2);
+  await d.fill('input[name=instructions]','Fixture only');
   await d.click('Save');
   await d.see('Prescription saved.');
+  const source=f.db.prepare('SELECT appointment_id FROM prescriptions').get().appointment_id;
+  assert.equal(f.db.prepare('SELECT quantity FROM rx_items').get().quantity,2);
+  await d.click('Care orders','nav a');await d.see('Request tests');
+  await d.fill('form input[name=appointment]',source);await d.fill('input[name=tests]',test);
+  await d.click('Request tests');await d.see('Synthetic test');
+  await d.click('Return visits','.workspace-rail button');
+  const start=require('../../backend/utils/time').addDaysToDateStr(f.date,1);
+  for(const [field,value] of Object.entries({appointment:source,start,end:start,instructions:'Return fixture'}))
+    await d.fill('input[name='+field+']',value);
+  await d.click('Create plan');await d.see('Return fixture');
+  await d.visit(f.baseUrl+'/doctor/dashboard');
   await d.click('Complete consultation');
   await d.see('Consultation completed.');
   await w.until(()=>w.evaluate("document.querySelector('[aria-live=polite]').textContent==='—'"),'completed on display');
@@ -189,6 +215,8 @@ async function run(){
   await p.click('Prescriptions','nav a');
   await p.see('Synthetic flow record');
   assert.equal(f.db.prepare('SELECT status FROM appointments ORDER BY id').get().status,'completed');
+  await p.click('My care','nav a');await p.see('Return fixture');
+  await require('./returnJourney.cjs')({f,p,s,d,open,check,clock,source});
   assert.deepEqual(browsers.flatMap(c=>c.errors),[]);
   assert.deepEqual(issues,[]);
   console.log('Flow browser passed. Speech mocked. Axe enabled:',!!axe);
@@ -197,5 +225,5 @@ run().catch(e=>{console.error(e.stack.replace(/[\w-]{43}/g,'[hidden]').slice(0,1
   await Promise.all(browsers.map(c=>c.close()));
   require('../../backend/services/flowStream').stopStreams();
   for(const fn of clean)await fn();
-  fs.rmSync(folder,{recursive:true,force:true,maxRetries:5});
+  fs.rmSync(folder,{recursive:true,force:true,maxRetries:15,retryDelay:200});
 });
