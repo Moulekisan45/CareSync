@@ -6,6 +6,13 @@ const { nowIso } = require('../utils/time');
 
 const router = express.Router();
 
+function activeProfile(db, user) {
+  // Older doctor accounts store the hospital only on the clinical profile.
+  return db.prepare(`SELECT id, hospital_id FROM doctor_profiles
+    WHERE user_id = ? AND is_active = 1 AND hospital_id = COALESCE(?, hospital_id)`)
+    .get(user.id, user.hospital_id);
+}
+
 // POST /api/prescriptions - Create prescription (Doctor only)
 router.post('/', authenticateToken, authorizeRole('doctor'), (req, res) => {
   const { appointment_id, diagnosis, medicines, notes } = req.body;
@@ -17,10 +24,10 @@ router.post('/', authenticateToken, authorizeRole('doctor'), (req, res) => {
   const db = getDB();
 
   // Verify the appointment belongs to this doctor
-  const profile = db.prepare('SELECT id FROM doctor_profiles WHERE user_id = ?').get(req.user.id);
+  const profile = activeProfile(db, req.user);
   const appointment = profile && db.prepare(
-    'SELECT id, status FROM appointments WHERE id = ? AND doctor_id = ?'
-  ).get(appointment_id, profile.id);
+    'SELECT id, status FROM appointments WHERE id = ? AND doctor_id = ? AND hospital_id = ?'
+  ).get(appointment_id, profile.id, profile.hospital_id);
 
   if (!appointment) {
     return res.status(404).json({ error: 'Appointment not found or access denied.' });
@@ -39,6 +46,7 @@ router.post('/', authenticateToken, authorizeRole('doctor'), (req, res) => {
     const saved = db.prepare(
       'INSERT INTO prescriptions (appointment_id, diagnosis, medicines, notes) VALUES (?, ?, ?, ?)'
     ).run(appointment_id, diagnosis, medicines, notes || null);
+    if(req.body.items!==undefined)require('../services/pharmacy').attach(req.user,Number(appointment_id),saved.lastInsertRowid,req.body.items);
     const queued = db.prepare('SELECT 1 FROM opd_queue WHERE appointment_id = ?').get(appointment_id);
     const completed = !queued && appointment.status !== 'completed';
     if (completed) {
@@ -71,7 +79,7 @@ router.get('/', authenticateToken, (req, res) => {
       ORDER BY p.created_at DESC
     `).all(req.user.id);
   } else if (req.user.role === 'doctor') {
-    const profile = db.prepare('SELECT id FROM doctor_profiles WHERE user_id = ?').get(req.user.id);
+    const profile = activeProfile(db, req.user);
     if (!profile) return res.status(404).json({ error: 'Doctor profile not found.' });
     prescriptions = db.prepare(`
       SELECT p.*, a.appointment_date, a.time_slot, a.symptoms,
@@ -79,26 +87,25 @@ router.get('/', authenticateToken, (req, res) => {
       FROM prescriptions p
       JOIN appointments a ON p.appointment_id = a.id
       JOIN users u ON a.patient_id = u.id
-      WHERE a.doctor_id = ?
+      WHERE a.doctor_id = ? AND a.hospital_id = ?
       ORDER BY p.created_at DESC
-    `).all(profile.id);
+    `).all(profile.id, profile.hospital_id);
   } else {
     const hospitalScope = req.user.hospital_id ?? null;
     requireAccess(hasHospitalAccess(req.user, hospitalScope));
     prescriptions = db.prepare(`
-      SELECT p.*, a.appointment_date, a.time_slot, a.symptoms, a.hospital_id,
-             pu.name as patient_name, du.name as doctor_name, dp.specialization
-      FROM prescriptions p
-      JOIN appointments a ON p.appointment_id = a.id
-      JOIN users pu ON a.patient_id = pu.id
-      JOIN doctor_profiles dp ON a.doctor_id = dp.id
-      JOIN users du ON dp.user_id = du.id
+      SELECT p.appointment_id, a.appointment_date, a.hospital_id
+      FROM prescriptions p JOIN appointments a ON p.appointment_id = a.id
       WHERE (? IS NULL OR a.hospital_id = ?)
       ORDER BY p.created_at DESC
       LIMIT 200
     `).all(hospitalScope, hospitalScope);
   }
 
+  if(['patient','doctor'].includes(req.user.role)){
+    const history=db.prepare('SELECT version,reason,correction,at,author FROM prescription_amendments WHERE rx=? ORDER BY version DESC');
+    for(const rx of prescriptions)rx.amendments=history.all(rx.id);
+  }
   res.json({ prescriptions });
 });
 

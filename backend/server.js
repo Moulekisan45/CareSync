@@ -69,6 +69,8 @@ function createApp({ dbPath = null, startJobs = false } = {}) {
   });
 
   // API Routes
+  const careRoutes = require('./routes/care');
+  app.use('/api/care', careRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/hospitals', hospitalRoutes);
   app.use('/api/doctors', doctorRoutes);

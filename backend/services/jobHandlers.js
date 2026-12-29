@@ -4,6 +4,7 @@ const { expireOverdueOffer } = require('./waitlistService');
 const { createNotification } = require('./notificationService');
 
 function registerAllJobHandlers() {
+  registerJobHandler('CARE_NOTICE',require('./followCare').delivery);
   // 1. Waitlist 10-minute reservation expiry
   registerJobHandler('WAITLIST_OFFER_EXPIRE', async (payload) => {
     if (!payload.waitlistId) return;
