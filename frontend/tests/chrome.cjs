@@ -45,7 +45,8 @@ async function openChrome(profile) {
     function send(method, params = {}) {
       return new Promise((resolve, reject) => {
         const id = ++seq;
-        const timeout = setTimeout(() => { calls.delete(id); reject(new Error('DevTools timed out for ' + method)); }, 5000);
+        // Navigation waits for response headers and renderer startup on hosted Chrome.
+        const timeout = setTimeout(() => { calls.delete(id); reject(new Error('DevTools timed out for ' + method)); }, method === 'Page.navigate' ? 30000 : 5000);
         calls.set(id, message => {
           clearTimeout(timeout);
           if (message.error) reject(new Error(message.error.message));
@@ -82,7 +83,8 @@ async function openChrome(profile) {
     return {
       send, evaluate, errors, until,
       async visit(url) {
-        await send('Page.navigate', { url });
+        const navigation = await send('Page.navigate', { url });
+        if (navigation.errorText) throw new Error('Navigation failed: ' + navigation.errorText);
         await until(() => evaluate('location.href === ' + JSON.stringify(url) + ' && document.readyState === "complete"'), url);
       },
       async see(label) {

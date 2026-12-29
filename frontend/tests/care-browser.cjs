@@ -91,8 +91,8 @@ async function main(){
  await evaluate("document.querySelector('.logout-button').click();true");
  await see('Sign In');
  await login('ananya@email.com');await click('Care orders','nav a');await see('Request tests');await loaded();await scan('order');await tab('Medicine collection');await click('Amend prescription','summary');await scan('amend');await logout();
- await login('admin@hospital.gov.in');await click('Care operations','nav a');await see('Care operations');
- if(await evaluate("!!document.querySelector('section input[type=number]')"))await fill('section input[type=number]',getDB().prepare('SELECT hospital FROM care_catalog LIMIT 1').get().hospital);
+ await login('admin@hospital.gov.in');await click('Care operations','nav a');await see('Hospital ID');
+ await fill('section input[type=number]',getDB().prepare('SELECT hospital FROM care_catalog LIMIT 1').get().hospital);
  await see('Eligible stock');await scan('analytics');
  assert.deepEqual(c.errors,[]);assert.deepEqual(issues,[]);
  console.log('Integrated care browser passed. Axe enabled:',!!process.env.CARESYNC_AXE_PATH);
