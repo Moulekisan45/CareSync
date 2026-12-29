@@ -1,5 +1,15 @@
 # Changelog
 
+## CareSync 3.0 · Integrated hospital care
+
+Restricted prescription reads and writes to the doctor’s active hospital profile, including legacy profile-only assignments. Added migration 011, restricted PDF attachments, independent review downloads, prescription corrections, terminal reminder cleanup, specialist translation coverage and continuous return-visit regression. [Requirements matrix](docs/CARE_TRACEABILITY.md)
+
+[Integrated care demo and architecture](docs/INTEGRATED_CARE.md) · [Current verification and limits](docs/INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](docs/CARE_INTERVIEW.md)
+
+The new branch adds pharmacy, laboratory, consent and follow-up workflows with two additive migrations and synthetic fixtures. See the integrated guide for role-specific steps and diagrams.
+
+Earlier sections below retain their release-specific context.
+
 ## Unreleased · Intelligent patient flow
 
 - Add wait ranges, scoped live updates, secure QR arrival and paired waiting-room displays with optional Tamil and English speech.

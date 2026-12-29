@@ -1,5 +1,13 @@
 # Testing and performance
 
+## CareSync 3.0 development branch
+
+[Integrated care demo and architecture](INTEGRATED_CARE.md) · [Current verification and limits](INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](CARE_INTERVIEW.md)
+
+Run npm ci in backend and frontend, then npm test in each. From the root run npm run build --prefix frontend followed by npm run test:browser --prefix frontend. Set CARESYNC_AXE_PATH for axe, CARESYNC_JSQR_PATH for jsQR and CARE_SHOTS to a disposable output directory for synthetic care captures.
+
+Earlier sections below retain their release-specific context.
+
 Run the [current verification commands](FLOW_VERIFICATION.md) with a built frontend. The existing browser command now includes the synthetic patient-flow journey. Historical measurements below apply to prior releases.
 
 ## Fictional doctor directory verification
@@ -141,3 +149,7 @@ Same machine, Node 22.14.0, in-memory SQLite, five warm-ups and 30 trials per wo
 | queue | 2.315 / 4.569 | 3.429 / 4.4 |
 | analytics | 4.116 / 7.153 | 9.498 / 16.796 |
 | race | 14.545 / 24.738 | 13.819 / 19.335 |
+
+## Integrated care verification
+
+See the [3.0 evidence](INTEGRATED_CARE_VERIFICATION.md) for the current totals. Run npm.cmd test --prefix backend and npm.cmd test --prefix frontend, then npm.cmd run build --prefix frontend and npm.cmd run test:browser --prefix frontend. For optional local scans set CARESYNC_AXE_PATH to axe.min.js and CARESYNC_JSQR_PATH to jsQR.js. Chrome and the built frontend are required. The extended directory checks use a separate local harness.

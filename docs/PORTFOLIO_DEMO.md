@@ -1,5 +1,13 @@
 # Five-minute portfolio walkthrough
 
+## CareSync 3.0 development branch
+
+[Integrated care demo and architecture](INTEGRATED_CARE.md) · [Current verification and limits](INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](CARE_INTERVIEW.md)
+
+The new branch adds pharmacy, laboratory, consent and follow-up workflows with two additive migrations and synthetic fixtures. See the integrated guide for role-specific steps and diagrams.
+
+Earlier sections below retain their release-specific context.
+
 For the 2.0 feature branch use the [five-minute patient-flow walkthrough](PATIENT_FLOW.md#five-minute-demonstration) and [synthetic captures](FLOW_VERIFICATION.md).
 
 Prepare the disposable synthetic demo database using the [demo guide](DEMO_GUIDE.md). Open the application in a local browser and use separate browser profiles for each role if useful. No real patient records are required.

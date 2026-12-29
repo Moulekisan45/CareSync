@@ -1,5 +1,15 @@
 # CareSync project audit
 
+## CareSync 3.0 development branch
+
+Review the consent boundary, immutable corrections, in-transit exceptions and document threat model before sharing. Docker and hosted checks remain outstanding. [Requirements matrix](docs/CARE_TRACEABILITY.md)
+
+[Integrated care demo and architecture](docs/INTEGRATED_CARE.md) · [Current verification and limits](docs/INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](docs/CARE_INTERVIEW.md)
+
+Review priorities include specialist authorization, transfer reconciliation, grant expiry, report release, reminder recovery and the remaining limitations in the current verification report.
+
+Earlier sections below retain their release-specific context.
+
 ## Patient flow audit
 
 Authorization, replay, hospital reassignment, expiry, rollback and display privacy are covered in the [current verification report](docs/FLOW_VERIFICATION.md). The historical release counts below refer to earlier revisions.

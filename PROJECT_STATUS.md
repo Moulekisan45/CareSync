@@ -1,5 +1,15 @@
 # CareSync project status
 
+## CareSync 3.0 development branch
+
+Local verification passed 81 backend and 5 frontend tests, the production build and the six-role browser scenarios. The API has 108 paths and 122 operations. [Requirements matrix](docs/CARE_TRACEABILITY.md)
+
+[Integrated care demo and architecture](docs/INTEGRATED_CARE.md) · [Current verification and limits](docs/INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](docs/CARE_INTERVIEW.md)
+
+Implemented on feature/integrated-hospital-care for synthetic demonstrations only. Use the [live CI history](https://github.com/Moulekisan45/CareSync/actions) to check individual commits. No clinical validation is claimed.
+
+Earlier sections below retain their release-specific context.
+
 ## CareSync 2.0 feature branch
 
 Five patient-flow features are available for synthetic demonstration. See [current checks and limitations](docs/FLOW_VERIFICATION.md). Earlier milestones follow.

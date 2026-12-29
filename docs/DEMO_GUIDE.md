@@ -1,5 +1,13 @@
 # Synthetic demo
 
+## CareSync 3.0 development branch
+
+[Integrated care demo and architecture](INTEGRATED_CARE.md) · [Current verification and limits](INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](CARE_INTERVIEW.md)
+
+The new branch adds pharmacy, laboratory, consent and follow-up workflows with two additive migrations and synthetic fixtures. See the integrated guide for role-specific steps and diagrams.
+
+Earlier sections below retain their release-specific context.
+
 For the expanded demo use the [fresh-database patient-flow command](PATIENT_FLOW.md#five-minute-demonstration). The older setup below remains available.
 
 From the CareSync repository root in PowerShell, run these commands in the backend terminal.

@@ -1,5 +1,13 @@
 # Architecture and workflows
 
+## CareSync 3.0 development branch
+
+[Integrated care demo and architecture](INTEGRATED_CARE.md) · [Current verification and limits](INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](CARE_INTERVIEW.md)
+
+The new branch adds pharmacy, laboratory, consent and follow-up workflows with two additive migrations and synthetic fixtures. See the integrated guide for role-specific steps and diagrams.
+
+Earlier sections below retain their release-specific context.
+
 See the [patient-flow diagrams and algorithms](PATIENT_FLOW.md) for scheduling reuse, queue revision streams, digest-bound check-in and paired displays.
 
 District hospitals need to balance walk-ins, online bookings and referrals while communicating about queues and changes. CareSync assigns work using existing daily schedules and quotas, keeps appointments and queue state consistent, and gives each role a scoped workspace.

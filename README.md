@@ -1,5 +1,21 @@
 # CareSync
 
+## CareSync 3.0 development branch
+
+The linked demo follows a synthetic appointment through independent PDF review, medicine collection and a completed return visit. [Requirements matrix](docs/CARE_TRACEABILITY.md)
+
+[Integrated care demo and architecture](docs/INTEGRATED_CARE.md) · [Current verification and limits](docs/INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](docs/CARE_INTERVIEW.md)
+
+The local release checks passed 81 backend and 5 frontend tests. The six-role browser suite includes a linked return visit and PDF download. The OpenAPI definition covers 108 paths and 122 operations. Migrations 010 and 011 add 16 tables. [CI history](https://github.com/Moulekisan45/CareSync/actions) tracks hosted verification.
+
+[Pharmacy and FEFO](docs/PHARMACY_MANAGEMENT.md) · [Laboratory and PDF controls](docs/LABORATORY_MANAGEMENT.md) · [Medical records and consent](docs/MEDICAL_RECORDS.md) · [Follow-up care](docs/FOLLOW_UP_CARE.md)
+
+Use only fictional data. PDF handling supports a restricted static subset without malware scanning or encryption at rest. Real external providers, clinical validation and hospital-scale testing remain outside this demo.
+
+The 3.0 branch connects structured pharmacy fulfillment, laboratory verification, patient-controlled record sharing and return visits. Existing reception, patient, doctor and administrator workspaces are joined by separate pharmacy and laboratory dashboards. Use the fresh-database startup in the integrated guide. Never run this branch against the original database.
+
+Earlier sections below retain their release-specific context.
+
 **CareSync 2.0** · [Launch the patient-flow demo](docs/PATIENT_FLOW.md) · [Measurements and screenshots](docs/FLOW_VERIFICATION.md)
 
 Compare available hospitals, present a temporary arrival code, follow a live wait range and pair a bilingual waiting-room screen. All five capabilities use the existing appointment and clinical workflows.

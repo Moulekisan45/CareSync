@@ -1,5 +1,13 @@
 # CareSync 2.0 | Patient flow
 
+## CareSync 3.0 development branch
+
+[Integrated care demo and architecture](INTEGRATED_CARE.md) · [Current verification and limits](INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](CARE_INTERVIEW.md)
+
+The original queue ordering and wait projection remain in place. Integrated care begins with an attended individual appointment and preserves the original check-in and consultation paths.
+
+Earlier sections below retain their release-specific context.
+
 Academic demo with synthetic records. Waiting ranges are advisory. Suggestions describe operational fit, never diagnosis, clinical urgency or provider quality. Human clinicians continue to control emergency priority.
 
 ## Five-minute demonstration
@@ -7,7 +15,7 @@ Academic demo with synthetic records. Waiting ranges are advisory. Suggestions d
 From the repository root in PowerShell with Node 22.14 and npm, use a fresh database every time. The following runs one local Express process serving the built React client. Keep the demo on a trusted laptop.
 
 ```powershell
-Set-Location 'D:\SEM 5\newone\CareSync'
+# Run from the repository root.
 npm.cmd ci --prefix backend
 npm.cmd ci --prefix frontend
 npm.cmd run build --prefix frontend
