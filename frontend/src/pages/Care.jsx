@@ -128,7 +128,7 @@ export default function Care(){
   </>
  }
  return <Workspace title={t('My care')} navigation={<nav className="grid gap-2" aria-label={t('My care')}>{tabs.map(k=><button key={k} type="button" aria-current={view===k?'page':undefined} className={view===k?'btn-primary':'btn-secondary'} onClick={()=>{setView(k);setFilters({});setMessage('')}}>{t(titles[k])}</button>)}</nav>}>
- <section className="bg-white border rounded-xl p-4 space-y-3 min-w-0" key={view}>
+ <section className="bg-white border rounded-xl p-4 space-y-3 min-w-0 [overflow-wrap:anywhere]" key={view}>
   <button className="btn-secondary" type="button" onClick={()=>updateLanguage(language==='ta'?'en':'ta')}>{language==='ta'?'English':'தமிழ்'}</button>
   <p className="text-sm text-teal-800">{t('Synthetic demonstration')}</p><h1 className="text-xl font-bold">{t(titles[view])}</h1>
   {admin&&!user.hospital_id&&<label>{t("Hospital ID")}<input className="input-field" type="number" min="1" value={hospital} onChange={e=>setHospital(e.target.value)}/></label>}

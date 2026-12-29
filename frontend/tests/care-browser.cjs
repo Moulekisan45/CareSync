@@ -56,6 +56,15 @@ async function main(){
  await scan('inventory');await tab('Batches');await see('Hold batch');await scan('batches');
  await tab('Stock transfers');await see('cancel');await scan('transfer');await logout();
  await login('lab1@example.invalid');await see('collected');await loaded();await scan('lab');await bilingual('lab','பரிசோதனைப் பட்டியல்');
+ // Exercise wider fallback glyph metrics even on machines with a compact Tamil font.
+ await click('தமிழ்');await see('ஆய்வகப் பரிசோதனைகள்');
+ for(const width of [320,390]){
+  await c.send('Emulation.setDeviceMetricsOverride',{width,height:1000,mobile:false,deviceScaleFactor:1});
+  await evaluate("document.querySelector('section h1').style.letterSpacing='0.6em';true");
+  assert.ok(await evaluate("document.querySelector('section h1').scrollWidth<=document.querySelector('section h1').clientWidth && document.documentElement.scrollWidth<=innerWidth"),'Tamil lab heading wraps at '+width);
+ }
+ await evaluate("document.querySelector('section h1').style.removeProperty('letter-spacing');true");
+ await click('English');
  await click('collected');await see('Saved');await see('processing');await scan('sample');await logout();
  await login('review1@example.invalid');await see('Return for correction');await scan('verify');
  await click('verified');await see('Saved');await click('released');

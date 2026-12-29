@@ -1,6 +1,6 @@
 # CareSync 3.0 development verification
 
-Branch feature/integrated-hospital-care, based on 813f774. Synthetic academic demo only. No hosted 3.0 CI or Docker execution is claimed. The 2.0 published results are separate. Follow the [launch guide](INTEGRATED_CARE.md) and [testing commands](TESTING.md).
+Branch feature/integrated-hospital-care, based on 813f774. Synthetic academic demo only. See [GitHub Actions](https://github.com/Moulekisan45/CareSync/actions) for hosted results by commit. Docker execution remains unverified. The 2.0 published results are separate. Follow the [launch guide](INTEGRATED_CARE.md) and [testing commands](TESTING.md).
 
 [Traceability matrix](CARE_TRACEABILITY.md) covers the original 97 numbered subsections and unnumbered phases 12 and 15. Final verification uses the destination repository and separate staged exports, fresh dependency installs, synthetic databases and a production frontend build. No original database is opened by the test harness. Physical camera, voice, printer, hosted CI and Docker are outside these results.
 
@@ -15,13 +15,13 @@ Branch feature/integrated-hospital-care, based on 813f774. Synthetic academic de
 | Backend source |8884|9550|
 | Frontend source |4575|4808|
 | Production source |13459|14358|
-| Tests |3590|4227|
+| Tests |3590|4236|
 | Backend scripts |621|811|
 | Other configuration |56|56|
-| Counted physical lines |17726|19452|
+| Counted physical lines |17726|19461|
 | Initial JS kB raw / gzip |317.98 / 103.22|322.97 / 104.33|
 
-Physical counts include blanks and comments in JS, JSX, CJS, MJS, SQL, CSS and HTML, excluding dependencies, generated outputs, Markdown and JSON. The lazy Care chunk was 19.65 / 6.78 kB and entry CSS was 36.05 / 8.03 kB. npm ci and npm audit succeeded on both projects. Zero known vulnerabilities reported. No new runtime dependencies. npm printed install-script policy warnings for existing packages. Swagger Parser validated the JSON and the automated route comparison passed.
+Physical counts include blanks and comments in JS, JSX, CJS, MJS, SQL, CSS and HTML, excluding dependencies, generated outputs, Markdown and JSON. The lazy Care chunk was 19.68 / 6.78 kB and entry CSS was 36.05 / 8.03 kB. npm ci and npm audit succeeded on both projects. Zero known vulnerabilities reported. No new runtime dependencies. npm printed install-script policy warnings for existing packages. Swagger Parser validated the JSON and the automated route comparison passed.
 
 The original four-table upgrade test checks all eleven migrations and preserves the linked prescription. A new test forces invalid SQL during 010 and 011, verifies rollback of schema and marker, then retries. A separate synthetic 2.0 upgrade preserved 110 doctor profiles with integrity ok and no foreign-key violations. Fresh integrated demo counts were 10 hospitals, 110 doctors, 150 local medicine entries, 600 batches, 40 local tests, 30 specialist accounts, three prescription lines, four lab items, two report versions across two items and three plans. Three original SHA-256 inputs were monitored separately. No original SQLite files were used as fixtures.
 
@@ -234,7 +234,7 @@ Peak RSS KiB 188528
 - Patient navigation and workflow statuses support Tamil. The session language switch covers pharmacy, lab, record sharing, follow-up and operations labels. Some metadata, event names, browser-native controls and dynamic errors remain English. Clinical content is preserved. No physical camera, audio quality, printer, touch-device, full keyboard or screen reader certification.
 - Original appointment and family features are retained. New medical history and follow-up permissions exclude dependents. Historical record categories are not a comprehensive longitudinal EHR. Grants are category-based and last through the selected day. No emergency access.
 - Audit and movement histories are protected at application and trigger level. Direct file access and deployment security require independent controls. Pattern and screenshot review cannot establish absence of every secret.
-- No multi-process stress test, independent hospital field study, production validation, external integrations, hosted 3.0 CI or container validation.
+- No multi-process stress test, independent hospital field study, production validation, external integrations or container validation.
 
 ## Release changesets
 
@@ -246,6 +246,8 @@ Peak RSS KiB 188528
 Keep code and its corresponding tests together. Review exported snapshots before any future commit.
 
 ## Browser evidence
+
+The [first feature run](https://github.com/Moulekisan45/CareSync/actions/runs/52522179489) detected Tamil laboratory page overflow at 320 and 390 pixels. Wider letter spacing reproduced heading overflow at 320 locally. The care section now wraps long words. Both widths pass the new stress assertion, separate from the existing six-width scans.
 
 The four-role suite, enhanced QR journey and integrated care suite passed locally on a built frontend. The flow test uses synthetic signed sessions, a controlled clock, real QR pixel decoding and mocked speech and camera. The care suite uses form login, actual HTTP requests, dispensing confirmation, inventory search, sample registration, review and release, consent grant/revoke, confirmed follow-up booking and operational analytics. The flow test logs in the patient, searches and books, decodes the arrival QR, confirms reception and observes the waiting estimate and public display. Call-next starts consultation. The doctor submits a prescription, test and dated plan before completion. The lab collects, processes and attaches a synthetic PDF. A distinct verifier verifies and releases. The browser compares downloaded bytes, confirms the FEFO proposal, checks remaining inventory and collection history, then reads the notice and books the return. After advancing the synthetic clock one day and refreshing signed test sessions, reception checks in the returning patient and the doctor finishes the visit. Assertions verify plan completion, obsolete job retirement, both timeline entries, foreign keys and integrity in one database. The initial test selected a button for a navigation link. The corrected selector passed. A Windows profile lock also required waiting for Chrome exit and retrying cleanup. The first reminder test used a numeric binding against a text reference. Binding the stored text identifier preserved the exact count assertion. Interrupted runs were excluded.
 
