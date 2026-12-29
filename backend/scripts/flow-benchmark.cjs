@@ -20,7 +20,7 @@ async function bench(label,fn,trials=30,warmup=5){
     await fn();
     if(i>=0)values.push(performance.now()-begin);
   }
-  console.log(label,trials,round(median(values)),round(values.sort((a,b)=>a-b)[Math.ceil(.95*trials)-1]));
+  console.log(label,'max',round(Math.max(...values)),'n median p95',trials,round(median(values)),round(values.sort((a,b)=>a-b)[Math.ceil(.95*trials)-1]));
 }
 function evaluate(f){
   const profile=f.db.prepare('SELECT * FROM doctor_profiles WHERE id=?').get(f.doc);
@@ -93,6 +93,8 @@ async function run(){
     assert.equal(res.status,200);
     const reader=res.body.getReader();await reader.read();return reader;
   }));
+  const delay=require('node:perf_hooks').monitorEventLoopDelay({resolution:10});
+  delay.enable();
   await bench('four streams',async()=>{
     f.db.exec('UPDATE opd_queue SET priority_score=priority_score+1 WHERE id=1');
     await Promise.all(readers.map(async r=>{
@@ -103,6 +105,8 @@ async function run(){
       }
     }));
   },10,2);
+  delay.disable();
+  console.log('stream interval max event loop delay ms',round(delay.max/1e6));
   await Promise.all(readers.map(r=>r.cancel()));
   await new Promise(resolve=>setTimeout(resolve,200));
   assert.equal(connectionCount(),0);

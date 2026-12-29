@@ -11,7 +11,7 @@ const services = [
   ['queue', 'Follow your queue number', 'After you confirm your arrival, see your queue number and your estimated waiting time.', '/hub'],
   ['record', 'Review your prescriptions', 'Read the instructions and prescriptions recorded after your consultation.', '/prescriptions']
 ];
-const dashboards = {patient:'/patient/dashboard', doctor:'/doctor/dashboard', staff:'/staff/opd', admin:'/admin/dashboard'};
+const dashboards = {pharmacist:'/pharmacist/dashboard',laboratory:'/laboratory/dashboard',patient:'/patient/dashboard', doctor:'/doctor/dashboard', staff:'/staff/opd', admin:'/admin/dashboard'};
 
 export default function Home() {
   const { t, user } = useAuth();
@@ -41,7 +41,7 @@ export default function Home() {
       <p>{t("Find a specialist, book your appointment and follow your waiting queue from one place.")}</p>
       <div className="hero-actions"><a className="btn-primary" href="#find-care">{t("Find an appointment")} <CareIcon name="arrow"/></a>
         {user ? <Link to={dashboards[user.role]}>{t("Open dashboard")}</Link> : <a href="#how-it-works">{t("How it works")}</a>}</div>
-    </div><img className="hero-image" src="/outpatient-reception.jpg" alt="Illustration of a bright outpatient reception area" width="1080" height="720" fetchPriority="high"/></section>
+    </div><img className="hero-image" src="/outpatient-reception.jpg" alt="Illustration of a bright outpatient reception area" width="1080" height="720" fetchpriority="high"/></section>
     <section className="directory-box" id="find-care"><h2>{t("Find a doctor")}</h2>
       <form onSubmit={event=>{event.preventDefault();setResults(null);setError('');setQuery({hospital_id:hospital,specialization:careQuery(specialty.trim(), t)});}}>
         <label>{t("Hospital")}<select className="input-field" value={hospital} onChange={e=>setHospital(e.target.value)}><option value="">{t("All hospitals")}</option>{hospitals.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>

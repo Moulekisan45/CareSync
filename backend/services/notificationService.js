@@ -43,7 +43,7 @@ function createNotification({
     );
 
     // Optional external channel dispatch (fire-and-forget mock in dev)
-    if (user.phone && (channel === 'SMS' || channel === 'IN_APP')) {
+    if (!type.startsWith('CARE_') && user.phone && (channel === 'SMS' || channel === 'IN_APP')) {
       getSmsProvider()?.sendSms(user.phone, `[CareSync] ${rendered.title}: ${rendered.message}`).catch(() => {});
     }
     if (user.email && channel === 'EMAIL') {

@@ -1,5 +1,15 @@
 # CareSync roadmap
 
+## CareSync 3.0 development branch
+
+Remaining work includes container persistence checks, hosted CI, human accessibility review, broader operational localization and independent review of file security. [Requirements matrix](docs/CARE_TRACEABILITY.md)
+
+[Integrated care demo and architecture](docs/INTEGRATED_CARE.md) · [Current verification and limits](docs/INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](docs/CARE_INTERVIEW.md)
+
+Track hosted verification by commit in GitHub Actions. Continue with the limitations listed in the requirements matrix before considering broader use.
+
+Earlier sections below retain their release-specific context.
+
 ## 2.0 demonstration
 
 Implemented the [patient flow features](docs/PATIENT_FLOW.md). Pending work includes external estimator validation, device-level camera and Tamil voice verification, a shared display session store for multiple instances and independent privacy and accessibility reviews.

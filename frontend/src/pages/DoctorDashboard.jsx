@@ -154,7 +154,7 @@ export default function DoctorDashboard() {
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">{visit.family_member_name || visit.patient_name}</h3><StatusBadge status={visit.status} />
           </div>
-          <p className="text-sm text-gray-600">{visit.time_slot} IST{visit.delay_mins > 0 && ' · Estimated ' + visit.estimated_time_slot + ' IST'}</p>
+          <p className="text-sm text-gray-600">Visit #{visit.id} · Patient #{visit.patient_id} · {visit.time_slot} IST{visit.delay_mins > 0 && ' · Estimated ' + visit.estimated_time_slot + ' IST'}</p>
           {visit.symptoms && <p className="break-words text-sm text-gray-700">{visit.symptoms}</p>}
           <div className="flex flex-wrap gap-2">
             {['confirmed', 'pending', 'checked_in', 'in_consultation', 'completed'].includes(visit.status) &&

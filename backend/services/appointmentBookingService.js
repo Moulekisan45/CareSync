@@ -185,6 +185,7 @@ function bookAppointment(actor, input, { onBooked = null } = {}) {
       feeExempt: Boolean(patient.fee_exempt)
     });
 
+    if (input.follow_plan != null) require("./followCare").link(actor,input,apptId);
     const extra = onBooked ? onBooked(db, apptId) : {};
     created = db.prepare(`
       SELECT a.*, u.name as doctor_name, dp.specialization, dp.consultation_fee,

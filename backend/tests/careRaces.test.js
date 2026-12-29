@@ -1,0 +1,70 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {fixture}=require('./helpers/flowFixture');
+const p=require('../services/pharmacy');
+const {one,run,add}=require('../services/careCore');
+const {specialist,send,signToken}=require('./helpers/care');
+const lab=require('../services/laboratory'),records=require('../services/medicalRecords'),follow=require('../services/followCare');
+test('60 each: dispensing, last stock, receipt, report release, plan booking and consent access',async t=>{
+ const f=await fixture(t),{h,other,doc,date,db}=f;
+ const u=specialist(f,h,'pharmacist'),dest=specialist(f,other,'pharmacist'),tech=specialist(f,h,'laboratory'),reviewer=specialist(f,h,'laboratory',1);
+ const d={id:f.doctor,role:'doctor',hospital_id:h};
+ const recipient=f.user('doctor',h),profile=add("INSERT INTO doctor_profiles(user_id,hospital_id,department_id,specialization) VALUES(?,?,?,'demo')",recipient,h,f.dept);
+ const next=require('../utils/time').addDaysToDateStr(date,1);
+ const testId=p.catalog(d,{kind:'test',name:'Test',unit:'demo',category:'demo',minutes:5,sample:'demo'}).id;
+ const race=async (a,b,ok=200)=>{
+  const res=await Promise.all([a,b]);assert.deepEqual(res.map(r=>r.status).sort(),[ok,409],JSON.stringify(res.map(r=>r.data.error)));
+ };
+ for(let i=0;i<60;i++){
+  const owner=f.user('patient'),a=f.visit(owner);
+  run("UPDATE appointments SET status='completed' WHERE id=?",a);
+  const rx=add("INSERT INTO prescriptions(appointment_id,diagnosis,medicines) VALUES(?,'demo','demo')",a);
+  const make=(name,quantity)=>{
+   const m={name:name+i,kind:'medicine',strength:'A',unit:'each',form:'demo'};
+   const medicine=p.catalog(u,m).id;
+   const batch=p.receive(u,{medicine,quantity,lot:'demo',expires:'2099-01-01'}).id;
+   return {m,medicine,batch};
+  };
+  const first=make('A',3),last=make('B',1);
+  p.attach(d,a,rx,[first,last].map(({medicine})=>({medicine,quantity:1,instructions:'demo'})));
+  const request=id=>{
+   const b={id,quantity:1,confirm:true};
+   return {...b,...p.allocate(u,b)};
+  };
+  const firstId=one('SELECT id FROM rx_items WHERE rx=? AND medicine=?',rx,first.medicine).id;
+  const payload=request(firstId);
+  await race(send(f,u,'dispense',payload),send(f,u,'dispense',payload));
+  const second=f.visit(owner);run("UPDATE appointments SET status='completed' WHERE id=?",second);
+  const rx2=add("INSERT INTO prescriptions(appointment_id,diagnosis,medicines) VALUES(?,'demo','demo')",second);
+  p.attach(d,second,rx2,[{medicine:last.medicine,quantity:1,instructions:'demo'}]);
+  await race(send(f,u,'dispense',request(firstId+1)),send(f,u,'dispense',request(firstId+2)));
+  const transfer=p.transfer(u,{batch:first.batch,action:'request',destination:other,quantity:1});
+  p.transfer(dest,{...transfer,action:'approve'});p.transfer(u,{...transfer,action:'dispatch'});
+  const receive={...transfer,action:'receive',medicine:p.catalog(dest,first.m).id};
+  await race(send(f,dest,'transfer',receive),send(f,dest,'transfer',receive));
+  const id=lab.order(d,{appointment:a,tests:[testId]}).ids[0];
+  const {sample}=lab.advance(tech,{id,from:'requested',status:'collected'});
+  lab.advance(tech,{id,from:'collected',status:'processing',sample});
+  lab.advance(tech,{id,from:'processing',status:'submitted',sample,result:'demo'});
+  lab.advance(reviewer,{id,from:'submitted',status:'verified',version:1});
+  const release={id,from:'verified',status:'released',version:1};
+  await race(send(f,reviewer,'advance',release),send(f,reviewer,'advance',release));
+  const plan=follow.plan(d,{appointment:a,start:next,end:next,instructions:'demo'});
+  const slots=require('../services/schedulingService').getDoctorScheduleForDate(doc,next).slots.filter(s=>s.available);
+  const book=s=>f.post('/appointments',owner,{doctor_id:doc,appointment_date:next,time_slot:s.time,follow_plan:plan.id});
+  await race(book(slots[0]),book(slots[1]),201);
+  const patient={id:owner,role:'patient'};
+  const grant=records.grant(patient,{doctor:profile,category:'visits',purpose:'demo',expires:next});
+  const read=()=>f.request('GET','/care/timeline?category=visits&patient='+owner,{token:signToken(recipient)});
+  assert.equal((await read()).data.rows.length,3);
+  const [revoked,concurrent]=await Promise.all([send(f,patient,'share',{revoke:grant.id}),read()]);
+  assert.equal(revoked.status,200);assert.ok([0,3].includes(concurrent.data.rows.length));
+  assert.equal((await read()).data.rows.length,0);
+ }
+ assert.equal(one('SELECT count(*) n FROM fills').n,120);
+ assert.equal(one('SELECT count(*) n FROM movements WHERE transfer IS NOT NULL').n,120);
+ assert.equal(one('SELECT count(*) n FROM appointments WHERE appointment_date=?',next).n,60);
+ assert.equal(one('SELECT count(*) n FROM reports WHERE released IS NOT NULL').n,60);
+ assert.equal(one('SELECT count(*) n FROM batches WHERE stock<0 OR stock<>(SELECT sum(delta) FROM movements WHERE batch=batches.id)').n,0);
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+ assert.equal(one('PRAGMA integrity_check').integrity_check,'ok');
+});

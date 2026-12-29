@@ -122,7 +122,10 @@ router.get('/holidays', authorizeRole('admin', 'staff', 'doctor', 'patient'), (r
 
 // POST /api/admin/users (Admin provisions staff or admin accounts)
 router.post('/users', authorizeRole('admin'), asyncRoute(async (req, res) => {
-  const { name, email, password, role, phone, hospital_id = null, department_id } = req.body;
+  const { name,email,password,role,phone,hospital_id=null,department_id,specialty=null,verifier=false }=req.body;
+  if (specialty!==null && (role!=='staff'||!['pharmacist','laboratory'].includes(specialty)) ||
+      typeof verifier!=='boolean' || (verifier && specialty!=='laboratory')) throw new HttpError(400,'Invalid staff permission.');
+  if(specialty) validateInitialPassword(password);
   if (!['staff', 'admin'].includes(role)) {
     return res.status(400).json({ error: "role must be 'staff' or 'admin'." });
   }
@@ -138,7 +141,7 @@ router.post('/users', authorizeRole('admin'), asyncRoute(async (req, res) => {
     name,
     email,
     password,
-    role,
+    role, specialty, verifier,
     hospitalId,
     departmentId,
     allowPrivileged: true,
@@ -153,6 +156,8 @@ router.get('/users', authorizeRole('admin'), (req, res) => {
   const hospital = resolveScopedHospitalId(req.user, req.query.hospital_id ?? null);
   res.json({ users: getDB().prepare(`
     SELECT u.id, u.name, u.email, u.role, u.is_active, u.hospital_id,
+           (SELECT specialty FROM care_staff WHERE user_id=u.id) specialty,
+           (SELECT verifier FROM care_staff WHERE user_id=u.id) verifier,
       COALESCE(dp.department_id, u.department_id) AS department_id, dp.id AS doctor_id,
       h.name AS hospital_name, d.name AS department_name
     FROM users u LEFT JOIN doctor_profiles dp ON u.id = dp.user_id
@@ -174,6 +179,14 @@ router.patch('/users/:id', authorizeRole('admin'), (req, res) => {
     : { hospitalId: account.hospital_id, departmentId: account.department_id };
   const active = is_active === undefined ? account.is_active : Number(is_active);
   db.transaction(() => {
+    const specialist=db.prepare('SELECT * FROM care_staff WHERE user_id=?').get(account.id);
+    if (specialist && assignment.hospitalId!==account.hospital_id) throw new HttpError(409,'Deactivate and provision a separate hospital account.');
+    if (req.body.verifier!==undefined) {
+      if (specialist?.specialty!=='laboratory'||typeof req.body.verifier!=='boolean') throw new HttpError(400,'Laboratory account required.');
+      db.prepare('UPDATE care_staff SET verifier=? WHERE user_id=?').run(Number(req.body.verifier),account.id);
+      db.prepare('UPDATE users SET session_version=session_version+1 WHERE id=?').run(account.id);
+      db.prepare("INSERT INTO care_events(hospital,actor,action,resource) VALUES(?,?,?,?)").run(account.hospital_id,req.user.id,req.body.verifier?'verification granted':'verification revoked',account.id);
+    }
     if (account.role === 'doctor') {
       const doctor = db.prepare('SELECT * FROM doctor_profiles WHERE user_id = ?').get(account.id);
       if (!doctor) throw new HttpError(404, 'Doctor profile not found.');

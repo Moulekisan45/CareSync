@@ -9,6 +9,7 @@ const recommendationFields = [
 const prescriptionFields = [['diagnosis', 'Diagnosis'], ['medicines', 'Medicines'], ['notes', 'Notes (optional)']];
 
 export default function DoctorClinicalForms({ action, visit, pending, save, close }) {
+  const [item,setItem]=useState(false);
   const [directory, setDirectory] = useState(null);
   const [recommendation, setRecommendation] = useState(null);
   const [error, setError] = useState('');
@@ -38,6 +39,10 @@ export default function DoctorClinicalForms({ action, visit, pending, save, clos
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     if (action === 'prescription') {
+      if(item){
+        values.items=[{medicine:Number(values.medicine),quantity:Number(values.quantity),instructions:values.instructions}];
+        delete values.medicine;delete values.quantity;delete values.instructions;
+      }
       await save('/prescriptions', { appointment_id: visit.id, ...values }, 'Prescription saved.');
     } else if (action === 'recommendation') {
       await save('/recommendations', { appointment_id: visit.id, ...values,
@@ -60,6 +65,12 @@ export default function DoctorClinicalForms({ action, visit, pending, save, clos
             <textarea className="input-field mt-1" name={key} rows="3" defaultValue={recommendation?.[key] || ''}
               required={action === 'prescription' && key !== 'notes'} />
           </label>)}
+      {action==='prescription'&&!visit.family_member_id&&['completed','in_consultation'].includes(visit.status)&&<>
+        <label><input type="checkbox" checked={item} onChange={e=>setItem(e.target.checked)}/> Send an item to pharmacy</label>
+        {item&&<><label>Medicine ID from Care orders<input className="input-field" name="medicine" type="number" min="1" required/></label>
+        <label>Quantity<input className="input-field" name="quantity" type="number" min="1" required/></label>
+        <label>Instructions<input className="input-field" name="instructions" required/></label></>}
+      </>}
       {action === 'recommendation' && <label className="block text-sm font-medium">Follow-up interval in days
         <input className="input-field mt-1" type="number" min="1" name="follow_up_days" defaultValue={recommendation.follow_up_days || ''} />
       </label>}

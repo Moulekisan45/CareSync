@@ -59,6 +59,10 @@ export default function Prescriptions() {
                 </div>
               </div>
 
+              {rx.amendments?.length>0&&<section className="p-3 bg-amber-50">
+                {rx.amendments.map((a,i)=><p key={a.version}><strong>{t(i?'Previous version':'Current amendment')} v{a.version}</strong> · {a.at} · {a.reason} — {a.correction}</p>)}
+                <strong>{t('Original prescription below')}</strong>
+              </section>}
               {rx.symptoms && (
                 <div className="mb-3 p-3 bg-yellow-50 rounded-lg">
                   <p className="text-sm"><span className="font-medium text-yellow-800">{t("Symptoms:")}</span> <span className="text-yellow-700">{rx.symptoms}</span></p>

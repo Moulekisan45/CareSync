@@ -503,7 +503,7 @@ await click('Logout');
     if (server) await new Promise(resolve => server.close(resolve));
     closeDB();
     if (path.dirname(folder) === tmp && path.basename(folder).startsWith('caresync-phase-five-')) {
-      fs.rmSync(folder,{recursive:true,force:true,maxRetries:3,retryDelay:150});
+      fs.rmSync(folder,{recursive:true,force:true,maxRetries:15,retryDelay:200});
     }
   }
 }

@@ -79,6 +79,7 @@ async function registerUser({
   email,
   password,
   role = 'patient',
+  specialty = null, verifier = false,
   hospitalId = null,
   departmentId = null,
   allowPrivileged = false,
@@ -175,6 +176,7 @@ async function registerUser({
     );
 
     const userId = Number(res.lastInsertRowid);
+    if (allowedRole==='staff' && specialty) db.prepare('INSERT INTO care_staff VALUES (?,?,?)').run(userId,specialty,Number(verifier));
     let patientUid = null;
     if (allowedRole === 'patient') {
       patientUid = generatePatientUid(userId, 'CS');

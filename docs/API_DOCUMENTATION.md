@@ -1,5 +1,13 @@
 # API reference
 
+## CareSync 3.0 development branch
+
+[Integrated care demo and architecture](INTEGRATED_CARE.md) · [Current verification and limits](INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](CARE_INTERVIEW.md)
+
+The updated [OpenAPI file](../backend/docs/openapi.json) describes 108 paths and 122 operations. Use a bearer token and a fresh Idempotency-Key for each new POST under /api/care. For retries reuse the same key and identical JSON. The server owns the hospital and role checks. Read results are capped at 25 rows for list and timeline. GET /api/care/report returns the latest released plain text version. Use format=pdf for a released attachment. POST /api/care/advance accepts a restricted pdf object on submission. GET /api/care/review requires an independent verifier. POST /api/care/amend records a treating doctor correction. See [security and limits](LABORATORY_MANAGEMENT.md).
+
+Earlier sections below retain their release-specific context.
+
 ## Live patient flow
 
 The 88 paths include 10 operations under `/flow`. Patients use `/suggestions` and `/passes/{id}`. Reception and administrators use `/scan` and `/displays` with scoped management by doctor and session. `/live/{doctor}` takes a bearer header and, for patients, their own `appointment_id`. `/screen` and `/screen/events` require a `Display` authorization header instead of a JWT. See [event behavior and limits](PATIENT_FLOW.md).

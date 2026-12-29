@@ -1,5 +1,15 @@
 # CareSync final project report
 
+## CareSync 3.0 development branch
+
+Local release evidence covers 81 backend tests, 5 frontend tests, 480 controlled race batches, a linked next-day visit and 270 automated accessibility states. These are synthetic results only. [Requirements matrix](docs/CARE_TRACEABILITY.md)
+
+[Integrated care demo and architecture](docs/INTEGRATED_CARE.md) · [Current verification and limits](docs/INTEGRATED_CARE_VERIFICATION.md) · [Technical walkthrough](docs/CARE_INTERVIEW.md)
+
+The new branch adds pharmacy, laboratory, consent and follow-up workflows with two additive migrations and synthetic fixtures. See the integrated guide for role-specific steps and diagrams.
+
+Earlier sections below retain their release-specific context.
+
 ## Patient flow addendum
 
 The [2.0 report](docs/FLOW_VERIFICATION.md) supersedes earlier test counts and API totals for this feature branch. The [design and walkthrough](docs/PATIENT_FLOW.md) explain implementation, safety boundaries and setup.

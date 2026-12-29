@@ -9,10 +9,12 @@ const patientLinks = [
   ['/prescriptions', 'Prescriptions'], ['/hub', 'Hospital Hub']
 ];
 const links = {
-  patient: patientLinks,
-  doctor: [['/doctor/dashboard', 'Dashboard'], ['/prescriptions', 'Prescriptions'], ['/hub', 'Hospital Hub']],
+  pharmacist:[['/pharmacist/dashboard','Pharmacy']],
+  laboratory:[['/laboratory/dashboard','Laboratory']],
+  patient: [...patientLinks,['/patient/care','My care']],
+  doctor: [['/doctor/care','Care orders'],['/doctor/dashboard', 'Dashboard'], ['/prescriptions', 'Prescriptions'], ['/hub', 'Hospital Hub']],
   staff: [['/staff/opd', 'Staff OPD'], ['/hub', 'Hospital Hub']],
-  admin: [['/admin/dashboard', 'Administrator Dashboard'], ['/hub', 'Hospital Hub']]
+  admin: [['/admin/care','Care operations'],['/admin/dashboard', 'Administrator Dashboard'], ['/hub', 'Hospital Hub']]
 };
 
 export default function Navbar() {

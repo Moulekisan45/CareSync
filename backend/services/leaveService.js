@@ -324,6 +324,13 @@ function confirmRescheduleOffer({ offerId, patientId, action = 'confirm' }) {
     );
 
     const newApptId = Number(newRes.lastInsertRowid);
+    const plan=db.prepare("SELECT * FROM plans WHERE visit=? AND status='booked'").get(orig.id);
+    if(plan){
+      if(offer.suggested_doctor_id!==orig.doctor_id || check.doctor.hospital_id!==orig.hospital_id ||
+         offer.suggested_date<plan.start||offer.suggested_date>plan.end)
+        throw new (require('../middleware/errors').HttpError)(409,'The follow-up plan requires clinician review.');
+      db.prepare('UPDATE plans SET visit=? WHERE id=?').run(newApptId,plan.id);
+    }
     recordAppointmentStatusHistory(db, newApptId, null, 'confirmed', patientId, `Confirmed reschedule from appointment #${orig.id}`);
 
     // Move payment record reference to new appointment cleanly

@@ -85,6 +85,7 @@ export default function BookAppointment() {
       const { data } = await api.post(referralId ? '/referrals/' + referralId + '/book' : waitlist ? '/waitlist' : '/appointments', {
         doctor_id: Number(doctorId),
         appointment_date: date,
+        ...(params.has('plan') ? {follow_plan:Number(params.get('plan'))}:{}),
         time_slot: selectedSlot.time,
         family_member_id: familyMember ? Number(familyMember) : null,
         symptoms,
@@ -135,7 +136,7 @@ export default function BookAppointment() {
           <div className="grid gap-4 sm:grid-cols-2">
             {referral ? <p className="text-sm font-medium text-gray-700">{t("Specialist visit for")} {referral.family_member_name || t("myself")}</p> : <label className="block text-sm font-medium text-gray-700">
               {t("Booking for")}
-              <select className="input-field mt-1" value={familyMember} onChange={event => setFamilyMember(event.target.value)}>
+              <select className="input-field mt-1" disabled={params.has('plan')} value={familyMember} onChange={event => setFamilyMember(event.target.value)}>
                 <option value="">{t("Myself")}</option>
                 {family.map(member => <option key={member.id} value={member.id}>{member.name} · {member.relationship}</option>)}
               </select>
@@ -161,7 +162,7 @@ export default function BookAppointment() {
                 {schedule.slots.map(slot => {
                   const past = suggested && date===getHospitalTodayDateStr() && slot.start_minute<=Math.floor((Date.now()/60000+330)%1440);
                   const canBook = !past && slot.available && schedule.capacity?.remaining?.[channel] !== 0;
-                  const canJoinWaitlist = !past && !referral && slot.waitlist_eligible;
+                  const canJoinWaitlist = !params.has('plan') && !past && !referral && slot.waitlist_eligible;
                   const slotStatus = canBook ? t("Available") : canJoinWaitlist ? t("Join waiting list") : t("Unavailable");
                   return (
                     <button type="button" key={slot.time} aria-pressed={selectedSlot?.time === slot.time}

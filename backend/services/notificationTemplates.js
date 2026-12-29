@@ -110,6 +110,10 @@ const TEMPLATES = {
 };
 
 function renderNotification(type, language = 'en', data = {}) {
+  if(type.startsWith('CARE_')){
+    const names={report:['Report available','அறிக்கை தயார்'],collection:['Collection update','மருந்து விவரம்'],dispensed:['Collection updated','மருந்து விவரம்'],due:['Booking reminder','முன்பதிவு நினைவூட்டல்'],plan:['Return visit','மறு சந்திப்பு'],missed:['Visit update','சந்திப்பு விவரம்']};
+    return {title:names[type.slice(5)][language==='ta'?1:0],message:language==='ta'?'விவரங்களைப் பார்க்க உள்நுழையவும்.':'Sign in to view the update.'};
+  }
   const langPack = TEMPLATES[language] || TEMPLATES.en;
   const tpl = langPack[type] || TEMPLATES.en[type];
   if (!tpl) {
