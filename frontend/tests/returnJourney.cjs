@@ -40,6 +40,10 @@ module.exports=async function journey({f,p,s,d,open,check,clock,source}){
  assert.equal(plan.status,'booked');assert.ok(plan.visit!==source);
  console.log('Released PDF, collection, timeline, notification and return booking passed');
  // Advance the same isolated hospital one day and refresh expiring fixture sessions.
+ // The booking toast precedes the dashboard GET. Assert the real card has loaded
+ // and unload polling pages before the clock jump expires all first-day sessions.
+ await p.until(()=>p.evaluate("!!document.getElementById('appointment-"+plan.visit+"')"),'booked return card');
+ await Promise.all([p,s,d].map(c=>c.visit(f.baseUrl+'/api/health')));
  const day=86400000;clock(day);
  for(const [c,id,url] of [[s,f.staff,'/staff/opd'],[d,f.doctor,'/doctor/dashboard'],[p,f.patient,'/patient/care']]){
   const script='('+clock+')('+day+');localStorage.setItem("caresync_token",'+JSON.stringify(signToken(id))+');';

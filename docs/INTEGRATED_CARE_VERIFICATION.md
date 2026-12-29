@@ -15,10 +15,10 @@ Branch feature/integrated-hospital-care, based on 813f774. Synthetic academic de
 | Backend source |8884|9550|
 | Frontend source |4575|4808|
 | Production source |13459|14358|
-| Tests |3590|4236|
+| Tests |3590|4240|
 | Backend scripts |621|811|
 | Other configuration |56|56|
-| Counted physical lines |17726|19461|
+| Counted physical lines |17726|19465|
 | Initial JS kB raw / gzip |317.98 / 103.22|322.97 / 104.33|
 
 Physical counts include blanks and comments in JS, JSX, CJS, MJS, SQL, CSS and HTML, excluding dependencies, generated outputs, Markdown and JSON. The lazy Care chunk was 19.68 / 6.78 kB and entry CSS was 36.05 / 8.03 kB. npm ci and npm audit succeeded on both projects. Zero known vulnerabilities reported. No new runtime dependencies. npm printed install-script policy warnings for existing packages. Swagger Parser validated the JSON and the automated route comparison passed.
@@ -246,6 +246,8 @@ Peak RSS KiB 188528
 Keep code and its corresponding tests together. Review exported snapshots before any future commit.
 
 ## Browser evidence
+
+The [corrected branch check](https://github.com/Moulekisan45/CareSync/actions/runs/52523473436) passed. A concurrent [PR check](https://github.com/Moulekisan45/CareSync/actions/runs/52523544555) recorded HTTP 401 for the appointment list during the simulated day change. The journey now asserts the booked card has loaded and unloads polling dashboards before advancing the clock. The zero unexpected errors assertion remains in force.
 
 The [first feature run](https://github.com/Moulekisan45/CareSync/actions/runs/52522179489) detected Tamil laboratory page overflow at 320 and 390 pixels. Wider letter spacing reproduced heading overflow at 320 locally. The care section now wraps long words. Both widths pass the new stress assertion, separate from the existing six-width scans.
 
