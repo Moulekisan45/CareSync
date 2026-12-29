@@ -92,6 +92,8 @@ router.post('/login', authLimiter, asyncRoute(async (req, res) => {
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
 
+  const assignment = user.role==='staff' && db.prepare('SELECT specialty, verifier FROM care_staff WHERE user_id=?').get(user.id);
+  if (assignment) user.role=assignment.specialty;
   const token = jwt.sign(
     {
       id: user.id,
@@ -114,6 +116,7 @@ router.post('/login', authLimiter, asyncRoute(async (req, res) => {
       email: user.email,
       role: user.role,
       hospital_id: user.hospital_id || null,
+      verifier: assignment?.verifier,
       patient_uid: user.patient_uid,
       preferred_language: user.preferred_language
     }
@@ -132,6 +135,7 @@ router.get('/me', authenticateToken, (req, res) => {
 
   if (!user) return res.status(404).json({ error: 'User not found.' });
 
+  user.role=req.user.role; user.verifier=req.user.verifier;
   if (user.role === 'doctor') {
     user.profile = db.prepare('SELECT * FROM doctor_profiles WHERE user_id = ?').get(user.id);
   }

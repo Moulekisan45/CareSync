@@ -28,17 +28,19 @@ function readIdentity(req) {
   const version = claims.session_version ?? 0;
   if (!Number.isSafeInteger(version)) return null;
   return getDB().prepare(`
-    SELECT id, name, email, role, hospital_id, department_id
-    FROM users WHERE id = ? AND is_active = 1 AND session_version = ?
+    SELECT id, name, email, COALESCE(c.specialty,role) role, hospital_id, department_id,c.verifier
+    FROM users LEFT JOIN care_staff c ON c.user_id=users.id AND users.role='staff' WHERE id = ? AND is_active = 1 AND session_version = ?
   `).get(claims.id, version);
 }
 
 function authenticateToken(req, res, next) {
   req.user = readIdentity(req);
   if (!req.user) return res.status(401).json({ error: 'A valid access token is required.' });
-  if (req.user.role === 'staff' && req.user.hospital_id == null) {
+  if (['staff','pharmacist','laboratory'].includes(req.user.role) && req.user.hospital_id == null) {
     return res.status(403).json({ error: 'Staff must be assigned to a hospital.' });
   }
+  if (['pharmacist','laboratory'].includes(req.user.role) &&
+      !['/api/auth','/api/care'].includes(req.baseUrl)) return res.status(403).json({error:'Access denied.'});
   return next();
 }
 

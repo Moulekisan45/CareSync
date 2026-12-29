@@ -745,7 +745,17 @@ const migrations = [
         }
       })();
     }
-  }
+  },
+  {
+    id: '010_integrated_care',
+    atomic: true,
+    up(db) {
+      db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname,'care.sql'),'utf8'));
+    }
+  },
+  {id:'011_versioned_documents',atomic:true,up(db){
+    db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname,'documents.sql'),'utf8'));
+  }}
 ];
 
 function runMigrations(db) {
@@ -761,8 +771,12 @@ function runMigrations(db) {
 
   for (const migration of migrations) {
     if (!applied.has(migration.id)) {
-      migration.up(db);
-      db.prepare('INSERT INTO schema_migrations (id) VALUES (?)').run(migration.id);
+      function apply() {
+        migration.up(db);
+        db.prepare('INSERT INTO schema_migrations (id) VALUES (?)').run(migration.id);
+      }
+      if (migration.atomic) db.transaction(apply)();
+      else apply();
     }
   }
 }
